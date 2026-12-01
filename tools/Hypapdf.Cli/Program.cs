@@ -88,6 +88,77 @@ switch (args[0])
         return 0;
     }
 
+    case "time":
+    {
+        var bytes = File.ReadAllBytes(args[1]);
+        for (var run = 0; run < 5; run++)
+        {
+            var a0 = GC.GetAllocatedBytesForCurrentThread();
+            var sw = Stopwatch.StartNew();
+            using var pdf = PdfDocument.Open(bytes);
+            var open = sw.Elapsed.TotalMilliseconds;
+            _ = pdf.PageCount;
+            var pages = sw.Elapsed.TotalMilliseconds;
+            long content = 0;
+            foreach (var page in pdf.Pages)
+            {
+                content += page.GetContentData().Length;
+            }
+
+            var decode = sw.Elapsed.TotalMilliseconds;
+            var a1 = GC.GetAllocatedBytesForCurrentThread();
+            long chars = 0;
+            foreach (var page in pdf.Pages)
+            {
+                chars += page.ExtractText().Length;
+            }
+
+            var text = sw.Elapsed.TotalMilliseconds;
+            var a2 = GC.GetAllocatedBytesForCurrentThread();
+            Console.WriteLine($"open {open:F1} pages {pages - open:F1} decode {decode - pages:F1} ({content / 1048576.0:F1} MiB) text {text - decode:F1} ms ({chars} chars) alloc open+decode {(a1 - a0) / 1048576.0:F1} MiB text {(a2 - a1) / 1048576.0:F1} MiB, gen0 {GC.CollectionCount(0)}");
+        }
+
+        return 0;
+    }
+
+    case "interp":
+    {
+        using var pdf = PdfDocument.Open(File.ReadAllBytes(args[1]));
+        var contents = pdf.Pages.Select(p => (p, p.GetContentData())).ToArray();
+        for (var run = 0; run < 5; run++)
+        {
+            var sw = Stopwatch.StartNew();
+            foreach (var (page, data) in contents)
+            {
+                var sink = new Hypapdf.Text.NullSink();
+                new Hypapdf.Text.ContentInterpreter<Hypapdf.Text.NullSink>(pdf).Run(data, page.Resources, ref sink);
+            }
+
+            var nullSink = sw.Elapsed.TotalMilliseconds;
+            sw.Restart();
+            foreach (var (page, data) in contents)
+            {
+                var sink = new Hypapdf.Text.TextSink(1024, new PdfTextOptions());
+                new Hypapdf.Text.ContentInterpreter<Hypapdf.Text.TextSink>(pdf).Run(data, page.Resources, ref sink);
+                sink.Finish();
+            }
+
+            var text = sw.Elapsed.TotalMilliseconds;
+            sw.Restart();
+            foreach (var (_, data) in contents)
+            {
+                var lexer = new Hypapdf.Internal.Lexer(data);
+                while (lexer.Next() != Hypapdf.Internal.TokenKind.End)
+                {
+                }
+            }
+
+            Console.WriteLine($"lex {sw.Elapsed.TotalMilliseconds:F1} ms, interpret(null) {nullSink:F1} ms, interpret(text) {text:F1} ms, {contents.Sum(c => c.Item2.Length) / 1048576.0:F1} MiB");
+        }
+
+        return 0;
+    }
+
     case "corpus":
     {
         var outDir = args.Length > 3 && args[2] == "--out" ? args[3] : null;

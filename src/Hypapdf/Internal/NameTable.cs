@@ -4,7 +4,8 @@ namespace Hypapdf.Internal;
 
 /// <summary>
 /// Interns names by their decoded bytes. The shared table of well-known names is read-only; each document has its own
-/// table for the rest, so names from one document never keep memory alive after it is disposed.
+/// table for the rest, so names from one document never keep memory alive after it is disposed. Lookups do not lock;
+/// only adding a name does.
 /// </summary>
 internal sealed class NameTable
 {
@@ -18,7 +19,7 @@ internal sealed class NameTable
     public PdfName Intern(ReadOnlySpan<byte> name)
     {
         var hash = Hash(name);
-        var known = Known.Find(name, hash);
+        var known = Known.Find(name, hash) ?? Find(name, hash);
         if (known is not null)
         {
             return known;
@@ -102,7 +103,7 @@ internal sealed class NameTable
 
     private PdfName? Find(ReadOnlySpan<byte> name, uint hash)
     {
-        var buckets = _buckets;
+        var buckets = Volatile.Read(ref _buckets);
         for (var e = buckets[hash & (uint)(buckets.Length - 1)]; e is not null; e = e.Next)
         {
             if (e.Hash == hash && name.SequenceEqual(e.Key))
@@ -121,25 +122,24 @@ internal sealed class NameTable
             var grown = new Entry?[_buckets.Length * 2];
             foreach (var head in _buckets)
             {
-                for (var e = head; e is not null;)
+                for (var e = head; e is not null; e = e.Next)
                 {
-                    var next = e.Next;
                     ref var slot = ref grown[e.Hash & (uint)(grown.Length - 1)];
-                    e.Next = slot;
-                    slot = e;
-                    e = next;
+                    slot = new Entry(e.Key, e.Hash, e.Value, slot);
                 }
             }
 
-            _buckets = grown;
+            Volatile.Write(ref _buckets, grown);
         }
 
-        ref var bucket = ref _buckets[hash & (uint)(_buckets.Length - 1)];
-        bucket = new Entry(key, hash, value) { Next = bucket };
+        var buckets = _buckets;
+        var index = hash & (uint)(buckets.Length - 1);
+        Volatile.Write(ref buckets[index], new Entry(key, hash, value, buckets[index]));
         _count++;
     }
 
-    private sealed class Entry(byte[] key, uint hash, PdfName value)
+    /// <summary>Immutable once published, so readers can walk chains without the lock.</summary>
+    private sealed class Entry(byte[] key, uint hash, PdfName value, Entry? next)
     {
         public byte[] Key { get; } = key;
 
@@ -147,6 +147,6 @@ internal sealed class NameTable
 
         public PdfName Value { get; } = value;
 
-        public Entry? Next { get; set; }
+        public Entry? Next { get; } = next;
     }
 }

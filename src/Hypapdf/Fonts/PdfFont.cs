@@ -60,6 +60,12 @@ internal sealed partial class PdfFont
 
     public double SpaceWidth { get; private set; }
 
+    /// <summary>The advance of each code of a simple font, in text space units.</summary>
+    public double[] SimpleWidths => _simpleWidths;
+
+    /// <summary>The Unicode text of each code of a simple font; null where it maps to nothing.</summary>
+    public string?[] SimpleUnicode => _simpleUnicode;
+
     public static PdfFont Create(PdfDictionary dict, ObjectStore store)
     {
         try

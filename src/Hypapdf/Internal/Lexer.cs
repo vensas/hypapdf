@@ -131,8 +131,19 @@ internal ref struct Lexer
         var data = _data;
         while (true)
         {
-            SkipWhitespace();
             var pos = Position;
+            while ((uint)pos < (uint)data.Length && Chars.IsWhitespace(data[pos]))
+            {
+                pos++;
+            }
+
+            if ((uint)pos < (uint)data.Length && data[pos] == '%')
+            {
+                Position = pos;
+                SkipWhitespace();
+                pos = Position;
+            }
+
             if (pos >= data.Length)
             {
                 TokenStart = pos;
@@ -202,6 +213,11 @@ internal ref struct Lexer
                     continue;
                 default:
                 {
+                    if ((Chars.IsDigit(c) || c is (byte)'-' or (byte)'.') && TryFastNumber(data, pos))
+                    {
+                        return Kind;
+                    }
+
                     var end = pos + 1;
                     while (end < data.Length && Chars.IsRegular(data[end]))
                     {
@@ -408,6 +424,63 @@ internal ref struct Lexer
         }
 
         return n;
+    }
+
+    /// <summary>One pass over the common number shapes (<c>-12</c>, <c>3.25</c>, <c>.5</c>); false for anything else.</summary>
+    private bool TryFastNumber(ReadOnlySpan<byte> data, int start)
+    {
+        var i = start;
+        var negative = data[i] == '-';
+        if (negative)
+        {
+            i++;
+        }
+
+        long integer = 0;
+        var digits = 0;
+        while ((uint)i < (uint)data.Length && Chars.IsDigit(data[i]) && digits < 15)
+        {
+            integer = (integer * 10) + (data[i] - '0');
+            digits++;
+            i++;
+        }
+
+        var isReal = false;
+        long fraction = 0;
+        var scale = 0;
+        if ((uint)i < (uint)data.Length && data[i] == '.')
+        {
+            isReal = true;
+            i++;
+            while ((uint)i < (uint)data.Length && Chars.IsDigit(data[i]) && scale < 15)
+            {
+                fraction = (fraction * 10) + (data[i] - '0');
+                scale++;
+                i++;
+            }
+        }
+
+        if (digits + scale == 0 || ((uint)i < (uint)data.Length && Chars.IsRegular(data[i])))
+        {
+            return false;
+        }
+
+        TokenStart = start;
+        TokenLength = i - start;
+        Position = i;
+        if (isReal)
+        {
+            var value = integer + (fraction / Pow10[scale]);
+            RealValue = negative ? -value : value;
+            Kind = TokenKind.Real;
+        }
+        else
+        {
+            IntValue = negative ? -integer : integer;
+            Kind = TokenKind.Integer;
+        }
+
+        return true;
     }
 
     private void SetToken(int start, int length, int next)

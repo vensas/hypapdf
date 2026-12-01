@@ -6,6 +6,10 @@ namespace Hypapdf.Text;
 internal struct TextSink : IGlyphSink
 {
     private const int Recent = 256;
+    private const int MaxCachedCapacity = 1 << 20;
+
+    [ThreadStatic]
+    private static StringBuilder? t_builder;
 
     private readonly StringBuilder _text;
     private readonly double _wordGap;
@@ -20,7 +24,9 @@ internal struct TextSink : IGlyphSink
 
     public TextSink(int capacity, PdfTextOptions options)
     {
-        _text = new StringBuilder(Math.Clamp(capacity, 16, 1 << 20));
+        _text = t_builder ?? new StringBuilder(Math.Clamp(capacity, 256, 1 << 16));
+        t_builder = null;
+        _text.Clear();
         _wordGap = options.WordGapRatio;
         _lineGap = options.LineGapRatio;
         _recent = options.RemoveDuplicateGlyphs ? new RecentGlyph[Recent] : null;
@@ -54,12 +60,20 @@ internal struct TextSink : IGlyphSink
             }
         }
 
-        if (text.Length > 0)
+        if (text.Length == 1)
+        {
+            _text.Append(text[0]);
+        }
+        else if (text.Length > 1)
         {
             _text.Append(text);
+        }
+
+        if (text.Length > 0)
+        {
             if (_recent is not null)
             {
-                _recent[_recentCount++ % Recent] = new RecentGlyph(text, glyph.X, glyph.Y);
+                _recent[_recentCount++ % Recent] = new RecentGlyph(Key(text), glyph.X, glyph.Y);
             }
         }
 
@@ -70,6 +84,18 @@ internal struct TextSink : IGlyphSink
     }
 
     public override readonly string ToString() => _text.ToString();
+
+    /// <summary>Returns the text and keeps the builder for the next page on this thread.</summary>
+    public readonly string Finish()
+    {
+        var text = _text.ToString();
+        if (_text.Capacity <= MaxCachedCapacity)
+        {
+            t_builder = _text;
+        }
+
+        return text;
+    }
 
     /// <summary>
     /// A glyph drawn again at (almost) the position of a recent one with the same text, as done to fake bold. The search
@@ -109,7 +135,9 @@ internal struct TextSink : IGlyphSink
     }
 
     private static bool Matches(in RecentGlyph candidate, in Glyph glyph, double tolerance) =>
-        ReferenceEquals(candidate.Text, glyph.Text) && Math.Abs(candidate.X - glyph.X) <= tolerance && Math.Abs(candidate.Y - glyph.Y) <= tolerance;
+        candidate.Key == Key(glyph.Text) && Math.Abs(candidate.X - glyph.X) <= tolerance && Math.Abs(candidate.Y - glyph.Y) <= tolerance;
+
+    private static int Key(string text) => text.Length == 1 ? text[0] : text.GetHashCode(StringComparison.Ordinal) | int.MinValue;
 
     private readonly void NewLine()
     {
@@ -137,7 +165,7 @@ internal struct TextSink : IGlyphSink
         _text.Append(' ');
     }
 
-    private readonly record struct RecentGlyph(string Text, double X, double Y);
+    private readonly record struct RecentGlyph(int Key, double X, double Y);
 }
 
 /// <summary>Collects every glyph as a <see cref="PdfLetter"/>.</summary>
@@ -151,4 +179,12 @@ internal struct LetterSink : IGlyphSink
     {
         (_letters ??= []).Add(new PdfLetter(glyph.Text, glyph.X, glyph.Y, glyph.EndX, glyph.EndY, glyph.Size, glyph.Font.Name));
     }
+}
+
+/// <summary>Discards glyphs; used to measure the interpreter alone.</summary>
+internal struct NullSink : IGlyphSink
+{
+    public int Count;
+
+    public void Add(in Glyph glyph) => Count++;
 }

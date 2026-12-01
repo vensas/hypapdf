@@ -1,3 +1,5 @@
+using System.Buffers;
+using Hypapdf.Filters;
 using Hypapdf.Text;
 
 namespace Hypapdf;
@@ -61,7 +63,11 @@ public sealed class PdfPage
     internal PdfDocument Document => _document;
 
     /// <summary>The decoded content stream bytes; several content streams are joined with a line feed.</summary>
-    public byte[] GetContentData() => ContentData().ToArray();
+    public byte[] GetContentData()
+    {
+        using var data = ContentData();
+        return data.Memory.ToArray();
+    }
 
     /// <summary>
     /// The text of the page in content order: words are separated by spaces and lines by line feeds where the glyph
@@ -71,72 +77,77 @@ public sealed class PdfPage
     public string ExtractText(PdfTextOptions? options = null)
     {
         options ??= PdfTextOptions.Default;
-        var data = ContentData();
-        var sink = new TextSink(data.Length / 3, options);
+        using var data = ContentData();
+        var sink = new TextSink(data.Memory.Length / 3, options);
         var interpreter = new ContentInterpreter<TextSink>(_document);
-        interpreter.Run(data, Resources, ref sink);
-        return sink.ToString();
+        interpreter.Run(data.Memory, Resources, ref sink);
+        return sink.Finish();
     }
 
     /// <summary>Every glyph drawn on the page, in content order, with its position in user space.</summary>
     /// <exception cref="PdfFormatException">A content stream cannot be decoded.</exception>
     public IReadOnlyList<PdfLetter> GetLetters()
     {
-        var data = ContentData();
+        using var data = ContentData();
         var sink = new LetterSink();
         var interpreter = new ContentInterpreter<LetterSink>(_document);
-        interpreter.Run(data, Resources, ref sink);
+        interpreter.Run(data.Memory, Resources, ref sink);
         return sink.Letters;
     }
 
     /// <inheritdoc/>
     public override string ToString() => $"Page {Number}";
 
-    internal ReadOnlyMemory<byte> ContentData()
+    internal PooledData ContentData()
     {
-        var contents = Dictionary.Get(PdfName.Contents);
-        switch (contents)
+        var store = _document.Store;
+        switch (Dictionary.Get(PdfName.Contents))
         {
             case PdfStream stream:
-                return Filters.StreamDecoder.DecodeToMemory(stream, _document.Store);
+                return StreamDecoder.DecodePooled(stream, store);
             case PdfArray array:
             {
-                var parts = new List<ReadOnlyMemory<byte>>(array.Count);
-                var total = 0L;
-                for (var i = 0; i < array.Count; i++)
+                var parts = new List<PooledData>(array.Count);
+                try
                 {
-                    if (array.Get(i) is PdfStream part)
+                    var total = 0L;
+                    for (var i = 0; i < array.Count; i++)
                     {
-                        var decoded = Filters.StreamDecoder.DecodeToMemory(part, _document.Store);
-                        parts.Add(decoded);
-                        total += decoded.Length + 1;
+                        if (array.Get(i) is PdfStream part)
+                        {
+                            var decoded = StreamDecoder.DecodePooled(part, store);
+                            parts.Add(decoded);
+                            total += decoded.Memory.Length + 1;
+                        }
+                    }
+
+                    if (total > store.Options.MaxDecodedStreamBytes)
+                    {
+                        throw new PdfFormatException($"The page content decodes to more than {store.Options.MaxDecodedStreamBytes} bytes (PdfReadOptions.MaxDecodedStreamBytes).");
+                    }
+
+                    var joined = ArrayPool<byte>.Shared.Rent((int)Math.Max(1, total));
+                    var pos = 0;
+                    foreach (var part in parts)
+                    {
+                        part.Memory.Span.CopyTo(joined.AsSpan(pos));
+                        pos += part.Memory.Length;
+                        joined[pos++] = (byte)'\n';
+                    }
+
+                    return new PooledData(joined.AsMemory(0, pos), rented: true);
+                }
+                finally
+                {
+                    foreach (var part in parts)
+                    {
+                        part.Dispose();
                     }
                 }
-
-                if (parts.Count == 1)
-                {
-                    return parts[0];
-                }
-
-                if (total > _document.Store.Options.MaxDecodedStreamBytes)
-                {
-                    throw new PdfFormatException($"The page content decodes to more than {_document.Store.Options.MaxDecodedStreamBytes} bytes (PdfReadOptions.MaxDecodedStreamBytes).");
-                }
-
-                var joined = new byte[total];
-                var pos = 0;
-                foreach (var part in parts)
-                {
-                    part.Span.CopyTo(joined.AsSpan(pos));
-                    pos += part.Length;
-                    joined[pos++] = (byte)'\n';
-                }
-
-                return joined;
             }
 
             default:
-                return ReadOnlyMemory<byte>.Empty;
+                return default;
         }
     }
 }

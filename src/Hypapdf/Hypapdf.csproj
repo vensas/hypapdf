@@ -13,6 +13,7 @@
     <EmbeddedResource Include="Resources\glyphlist.txt" LogicalName="Hypapdf.glyphlist.txt" />
     <EmbeddedResource Include="Resources\zapfdingbats.txt" LogicalName="Hypapdf.zapfdingbats.txt" />
     <InternalsVisibleTo Include="Hypapdf.Tests" />
+    <InternalsVisibleTo Include="hypapdf-cli" />
   </ItemGroup>
 
 </Project>

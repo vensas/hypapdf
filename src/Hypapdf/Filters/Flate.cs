@@ -8,7 +8,10 @@ namespace Hypapdf.Filters;
 /// </summary>
 internal static class Flate
 {
-    public static ReadOnlyMemory<byte> Decode(ReadOnlyMemory<byte> data, int max)
+    public static ReadOnlyMemory<byte> Decode(ReadOnlyMemory<byte> data, int max) => Decode(data, max, pool: null);
+
+    /// <summary>Inflates into a buffer rented from <paramref name="pool"/> (or a new array when it is null).</summary>
+    public static ReadOnlyMemory<byte> Decode(ReadOnlyMemory<byte> data, int max, System.Buffers.ArrayPool<byte>? pool)
     {
         var span = data.Span;
         var start = 0;
@@ -25,15 +28,15 @@ internal static class Flate
         var input = new ReadOnlyMemoryStream(data[start..]);
         using var inflater = new DeflateStream(input, CompressionMode.Decompress);
         var capacity = (int)Math.Min(max, Math.Max(4096L, (long)(data.Length - start) * 4));
-        var buffer = new byte[capacity];
+        var buffer = pool is null ? new byte[capacity] : pool.Rent(capacity);
         var length = 0;
         try
         {
             while (true)
             {
-                if (length == buffer.Length)
+                if (length == Math.Min(buffer.Length, max))
                 {
-                    if (buffer.Length >= max)
+                    if (length >= max)
                     {
                         if (inflater.ReadByte() < 0)
                         {
@@ -43,10 +46,13 @@ internal static class Flate
                         throw new PdfFormatException($"A stream decodes to more than {max} bytes (PdfReadOptions.MaxDecodedStreamBytes).");
                     }
 
-                    Array.Resize(ref buffer, (int)Math.Min(max, (long)buffer.Length * 2));
+                    var grown = pool is null ? new byte[(int)Math.Min(max, (long)buffer.Length * 2)] : pool.Rent((int)Math.Min(max, (long)buffer.Length * 2));
+                    buffer.AsSpan(0, length).CopyTo(grown);
+                    pool?.Return(buffer);
+                    buffer = grown;
                 }
 
-                var read = inflater.Read(buffer, length, buffer.Length - length);
+                var read = inflater.Read(buffer, length, Math.Min(buffer.Length, max) - length);
                 if (read == 0)
                 {
                     break;

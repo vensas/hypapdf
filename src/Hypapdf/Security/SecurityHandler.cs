@@ -134,6 +134,50 @@ internal sealed class SecurityHandler
         return Decrypt(data, objectNumber, generation, method);
     }
 
+    /// <summary>Decrypts a stream with the default stream method into a rented buffer; false if that is not possible.</summary>
+    public bool TryDecryptStreamPooled(ReadOnlySpan<byte> data, int objectNumber, int generation, out byte[] rented, out int length)
+    {
+        rented = [];
+        length = 0;
+        if (_key.Length == 0)
+        {
+            return false;
+        }
+
+        switch (_streamMethod)
+        {
+            case CryptMethod.Rc4:
+                rented = System.Buffers.ArrayPool<byte>.Shared.Rent(Math.Max(1, data.Length));
+                Rc4.Apply(ObjectKey(objectNumber, generation, aes: false), data, rented);
+                length = data.Length;
+                return true;
+            case CryptMethod.Aes128:
+            case CryptMethod.Aes256:
+                if (data.Length < 32 || data.Length % 16 != 0)
+                {
+                    return false;
+                }
+
+                var key = _streamMethod == CryptMethod.Aes256 ? _key : ObjectKey(objectNumber, generation, aes: true);
+                rented = System.Buffers.ArrayPool<byte>.Shared.Rent(data.Length);
+                using (var aes = Aes.Create())
+                {
+                    aes.Key = key;
+                    if (aes.TryDecryptCbc(data[16..], data[..16], rented, out length, PaddingMode.PKCS7) ||
+                        aes.TryDecryptCbc(data[16..], data[..16], rented, out length, PaddingMode.None))
+                    {
+                        return true;
+                    }
+                }
+
+                System.Buffers.ArrayPool<byte>.Shared.Return(rented);
+                rented = [];
+                return false;
+            default:
+                return false;
+        }
+    }
+
     private static CryptMethod Lookup(Dictionary<string, CryptMethod> filters, PdfName? name)
     {
         if (name is null || name.Value == "Identity")
@@ -424,6 +468,13 @@ internal static class Rc4
 {
     public static byte[] Apply(ReadOnlySpan<byte> key, ReadOnlySpan<byte> data)
     {
+        var output = new byte[data.Length];
+        Apply(key, data, output);
+        return output;
+    }
+
+    public static void Apply(ReadOnlySpan<byte> key, ReadOnlySpan<byte> data, Span<byte> output)
+    {
         Span<byte> s = stackalloc byte[256];
         for (var i = 0; i < 256; i++)
         {
@@ -436,7 +487,6 @@ internal static class Rc4
             (s[i], s[j]) = (s[j], s[i]);
         }
 
-        var output = new byte[data.Length];
         for (int n = 0, i = 0, j = 0; n < data.Length; n++)
         {
             i = (i + 1) & 0xFF;
@@ -445,6 +495,5 @@ internal static class Rc4
             output[n] = (byte)(data[n] ^ s[(s[i] + s[j]) & 0xFF]);
         }
 
-        return output;
     }
 }

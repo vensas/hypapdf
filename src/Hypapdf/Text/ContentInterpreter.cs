@@ -56,8 +56,7 @@ internal sealed class ContentInterpreter<TSink>
     private State _state;
     private Matrix _tm = Matrix.Identity;
     private Matrix _tlm = Matrix.Identity;
-    private PdfDictionary _fontResources = PdfDictionary.Empty;
-    private PdfName? _fontName;
+    private readonly List<FontLookup> _fontLookups = [];
 
     public ContentInterpreter(PdfDocument document)
     {
@@ -318,16 +317,25 @@ internal sealed class ContentInterpreter<TSink>
 
     private void SetFont(ReadOnlySpan<byte> name, PdfDictionary resources)
     {
-        var fontName = _store.Names.InternEscaped(name);
-        if (ReferenceEquals(fontName, _fontName) && ReferenceEquals(resources, _fontResources) && _state.Font is not null)
+        foreach (var entry in _fontLookups)
         {
-            return;
+            if (ReferenceEquals(entry.Resources, resources) && name.SequenceEqual(entry.Name))
+            {
+                _state.Font = entry.Font;
+                return;
+            }
         }
 
-        _fontName = fontName;
-        _fontResources = resources;
+        var fontName = _store.Names.InternEscaped(name);
         var dict = resources.GetDictionary(PdfName.Font)?.GetDictionary(fontName);
-        _state.Font = dict is null ? PdfFont.Fallback : _fonts.Get(dict);
+        var font = dict is null ? PdfFont.Fallback : _fonts.Get(dict);
+        if (_fontLookups.Count >= 64)
+        {
+            _fontLookups.Clear();
+        }
+
+        _fontLookups.Add(new FontLookup(resources, name.ToArray(), font));
+        _state.Font = font;
     }
 
     private void MoveText(double tx, double ty)
@@ -466,13 +474,33 @@ internal sealed class ContentInterpreter<TSink>
         }
 
         var rise = _state.Rise;
+        var charSpacing = _state.CharSpacing;
+        var wordSpacing = _state.WordSpacing;
         var tx = 0.0;
         var ty = 0.0;
+        if (!font.Composite)
+        {
+            var widths = font.SimpleWidths;
+            var unicode = font.SimpleUnicode;
+            var baseX = (m.C * rise) + m.E;
+            var baseY = (m.D * rise) + m.F;
+            foreach (var code in bytes)
+            {
+                var x = (m.A * tx) + baseX;
+                var y = (m.B * tx) + baseY;
+                tx += ((widths[code] * fontSize) + charSpacing + (code == 32 ? wordSpacing : 0)) * hScale;
+                sink.Add(new Glyph(unicode[code] ?? string.Empty, x, y, (m.A * tx) + baseX, (m.B * tx) + baseY, size, dirX, dirY, font));
+            }
+
+            _tm = _tm.Translate(tx, 0);
+            return;
+        }
+
         var pos = 0;
         while (pos < bytes.Length)
         {
             var code = font.NextCode(bytes, ref pos, out var length);
-            var spacing = _state.CharSpacing + (length == 1 && code == 32 ? _state.WordSpacing : 0);
+            var spacing = charSpacing + (length == 1 && code == 32 ? wordSpacing : 0);
             var x = (m.A * tx) + (m.C * (ty + rise)) + m.E;
             var y = (m.B * tx) + (m.D * (ty + rise)) + m.F;
             if (font.Vertical)
@@ -512,12 +540,12 @@ internal sealed class ContentInterpreter<TSink>
         var savedTlm = _tlm;
         var savedOperands = _operands;
         var savedCount = _count;
+        PooledData content = default;
         try
         {
-            ReadOnlyMemory<byte> content;
             try
             {
-                content = StreamDecoder.DecodeToMemory(form, _store);
+                content = StreamDecoder.DecodePooled(form, _store);
             }
             catch (PdfFormatException)
             {
@@ -526,10 +554,11 @@ internal sealed class ContentInterpreter<TSink>
 
             _state.Ctm = Matrix.FromArray(form.Dictionary.GetArray(PdfName.Matrix)).Multiply(_state.Ctm);
             _operands = new Operand[64];
-            Run(content.Span, form.Dictionary.GetDictionary(PdfName.Resources) ?? resources, ref sink, depth + 1);
+            Run(content.Memory.Span, form.Dictionary.GetDictionary(PdfName.Resources) ?? resources, ref sink, depth + 1);
         }
         finally
         {
+            content.Dispose();
             _activeForms.Remove(form);
             _state = savedState;
             if (_stack.Count > savedStack)
@@ -541,7 +570,6 @@ internal sealed class ContentInterpreter<TSink>
             _tlm = savedTlm;
             _operands = savedOperands;
             _count = savedCount;
-            _fontName = null;
         }
     }
 
@@ -600,6 +628,8 @@ internal sealed class ContentInterpreter<TSink>
 
         return true;
     }
+
+    private readonly record struct FontLookup(PdfDictionary Resources, byte[] Name, PdfFont Font);
 
     private readonly record struct Operand(OperandKind Kind, double Number, int Start, int Length);
 

@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Runtime.InteropServices;
 using Hypapdf.Internal;
 
 namespace Hypapdf.Filters;
@@ -56,6 +58,44 @@ internal static class StreamDecoder
         }
     }
 
+    /// <summary>
+    /// Decodes a stream whose bytes are only needed for a while (page content). For the common case of one FlateDecode
+    /// filter the buffer is rented; dispose the result to return it.
+    /// </summary>
+    public static PooledData DecodePooled(PdfStream stream, ObjectStore store)
+    {
+        var dict = stream.Dictionary;
+        if (dict.Get(PdfName.Filter) is PdfName filter && (ReferenceEquals(filter, PdfName.FlateDecode) || filter.Value == "Fl") &&
+            dict.Get(PdfName.DecodeParms) is null)
+        {
+            var input = stream.Raw;
+            byte[]? decrypted = null;
+            if (store.Security is { } security && stream.ObjectNumber > 0)
+            {
+                if (!security.TryDecryptStreamPooled(input.Span, stream.ObjectNumber, stream.Generation, out decrypted, out var length))
+                {
+                    return new PooledData(DecodeToMemory(stream, store), rented: false);
+                }
+
+                input = decrypted.AsMemory(0, length);
+            }
+
+            try
+            {
+                return new PooledData(Flate.Decode(input, store.Options.MaxDecodedStreamBytes, ArrayPool<byte>.Shared), rented: true);
+            }
+            finally
+            {
+                if (decrypted is not null)
+                {
+                    ArrayPool<byte>.Shared.Return(decrypted);
+                }
+            }
+        }
+
+        return new PooledData(DecodeToMemory(stream, store), rented: false);
+    }
+
     internal static bool IsImageFilter(PdfName filter) =>
         filter.Value is "DCTDecode" or "DCT" or "JPXDecode" or "JBIG2Decode" or "CCITTFaxDecode" or "CCF";
 
@@ -91,7 +131,7 @@ internal static class StreamDecoder
 
     private static bool MemoryOwnsWholeArray(ReadOnlyMemory<byte> memory, out byte[] array)
     {
-        if (System.Runtime.InteropServices.MemoryMarshal.TryGetArray(memory, out var segment) &&
+        if (MemoryMarshal.TryGetArray(memory, out var segment) &&
             segment.Offset == 0 && segment.Array is not null && segment.Count == segment.Array.Length)
         {
             array = segment.Array;
@@ -119,5 +159,19 @@ internal static class StreamDecoder
         }
 
         return null;
+    }
+}
+
+/// <summary>Decoded bytes that may live in a rented array.</summary>
+internal readonly struct PooledData(ReadOnlyMemory<byte> memory, bool rented) : IDisposable
+{
+    public ReadOnlyMemory<byte> Memory { get; } = memory;
+
+    public void Dispose()
+    {
+        if (rented && MemoryMarshal.TryGetArray(Memory, out var segment) && segment.Array is { Length: > 0 } array)
+        {
+            ArrayPool<byte>.Shared.Return(array);
+        }
     }
 }
