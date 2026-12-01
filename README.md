@@ -140,8 +140,11 @@ Hypapdf's 4 failures are password-protected or damaged files that Poppler's `pdf
 PdfPig could not be measured, because files such as `issue19800.pdf` kill the process with a stack overflow, which
 .NET cannot catch.
 
-Not measured: commercial libraries (Aspose, Syncfusion, IronPDF, Docotic), and Free Spire.PDF, whose free
-edition reads only the first 10 pages of a document. Reproduce with `cd benchmarks && ./fetch-corpus.sh && ./run.sh`
+Not measured: Docotic.Pdf and IronPDF, which do not run without a licence key; other commercial libraries; and
+Free Spire.PDF, whose free edition reads only the first 10 pages of a document. All figures come from one Apple M1
+Max that was running other work (load average 7 to 13) during the runs; every library ran under the same load, best
+of several passes, and the ratios held across reruns. There is no native x86-64 measurement yet.
+Reproduce with `cd benchmarks && ./fetch-corpus.sh && ./run.sh`
 (or the Containerfile); the raw output is in `benchmarks/results/`.
 
 ### Why it is fast
