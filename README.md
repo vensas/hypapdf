@@ -119,7 +119,9 @@ Apple M1 Max, .NET 10; macOS 26 natively, and Linux arm64 in a Podman container 
 | MuPDF.NET | — | 11,411 ms (35×) | — | 48 ms |
 | PDFsharp | — | — | 1,122 ms | 1,233 ms |
 
-Factors are relative to Hypapdf on one thread. Hypapdf allocates 76 MiB for the text run, against 2.5 GiB for
+Factors are relative to Hypapdf on one thread. The order is the same on x86-64 (a `linux/amd64` container emulated
+with Rosetta, so only the ratios mean anything): Hypapdf 499 ms, PdfPig 3,296 ms, PDFium 4,013 ms, Docnet 4,269 ms,
+iText 5,201 ms, MuPDF.NET 13,441 ms (`benchmarks/results/linux-x64-emulated.txt`). Hypapdf allocates 76 MiB for the text run, against 2.5 GiB for
 PdfPig and 6.5 GiB for iText. Hypapdf, PdfPig, iText and PDFium return the same amount of text (3.24 million
 non-whitespace characters, within 0.1%); MuPDF returns 2% less.
 
