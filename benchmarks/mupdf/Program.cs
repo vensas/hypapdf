@@ -29,7 +29,7 @@ internal sealed class MuPdfLibrary : IPdfLibrary
             var total = 0L;
             for (var i = 0; i < doc.PageCount; i++)
             {
-                total += Runner.CountNonWhitespace((string)doc.LoadPage(i).GetText("text", clipRect: null));
+                total += Runner.CountNonWhitespace((string)doc.LoadPage(i).GetText("text", clipRect: null!));
             }
 
             return total;

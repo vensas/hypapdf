@@ -1,8 +1,9 @@
 # Hypapdf
 
 **A fast, dependency-free PDF reader for .NET.** Opens PDFs, exposes their structure and metadata, decodes streams
-and extracts text with glyph positions. Its text extraction is 5 to 35 times faster than every other open-source .NET option measured,
-including native PDFium and MuPDF, safe for untrusted input, and thread-safe so pages can be read in parallel.
+and extracts text with glyph positions. Text extraction is 5 to 35 times faster than every other open-source .NET
+option measured, native PDFium and MuPDF included. Safe for untrusted input, and thread-safe so pages can be read in
+parallel.
 
 ![.NET 8 | 9 | 10 | 11](https://img.shields.io/badge/.NET-8_%7C_9_%7C_10_%7C_11-512bd4?style=flat-square)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache_2.0-22c55e?style=flat-square)](LICENSE)
