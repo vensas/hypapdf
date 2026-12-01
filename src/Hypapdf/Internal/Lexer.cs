@@ -181,9 +181,14 @@ internal ref struct Lexer
                     }
                     else
                     {
-                        var end = data[(pos + 1)..].IndexOf((byte)'>');
-                        end = end < 0 ? data.Length : pos + 1 + end;
-                        SetToken(pos + 1, end - pos - 1, Math.Min(end + 1, data.Length));
+                        var end = pos + 1;
+                        while (end < data.Length && (Chars.HexValue(data[end]) >= 0 || Chars.IsWhitespace(data[end])))
+                        {
+                            end++;
+                        }
+
+                        var next = end < data.Length && data[end] == '>' ? end + 1 : end;
+                        SetToken(pos + 1, end - pos - 1, next);
                         return Kind = TokenKind.HexString;
                     }
 

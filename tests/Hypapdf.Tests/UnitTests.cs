@@ -50,6 +50,16 @@ public class UnitTests
     }
 
     [Fact]
+    public void UnterminatedHexStringStopsAtFirstNonHexByte()
+    {
+        var lexer = new Lexer("<41 42 endobj"u8.ToArray());
+        Assert.Equal(TokenKind.HexString, lexer.Next());
+        Assert.Equal(new byte[] { 0x41, 0x42, 0xE0 }, Lexer.DecodeHex(lexer.Token));
+        Assert.Equal(TokenKind.Keyword, lexer.Next());
+        Assert.Equal("ndobj", System.Text.Encoding.ASCII.GetString(lexer.Token));
+    }
+
+    [Fact]
     public void LiteralStringEscapes()
     {
         Assert.Equal("a\nb\r\t\b\f()\\\u0007Sx", System.Text.Encoding.Latin1.GetString(Lexer.DecodeLiteral("a\\nb\\r\\t\\b\\f\\(\\)\\\\\\7\\123\\x"u8)));

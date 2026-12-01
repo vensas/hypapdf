@@ -314,6 +314,7 @@ internal sealed partial class ObjectStore
             if (start >= 0 && number < Options.MaxObjects)
             {
                 found[number] = start;
+                pos = SkipStreamBody(data, pos);
             }
         }
 
@@ -333,6 +334,37 @@ internal sealed partial class ObjectStore
         }
 
         _repaired = true;
+    }
+
+    /// <summary>
+    /// After an object header, moves past the object's stream data (if it has one before its <c>endobj</c>), so that
+    /// bytes inside streams are not taken for object headers. Searches are bounded to keep the scan linear.
+    /// </summary>
+    private static int SkipStreamBody(ReadOnlySpan<byte> data, int pos)
+    {
+        const int Window = 64 * 1024;
+        var window = data[pos..Math.Min(data.Length, pos + Window)];
+        var stream = window.IndexOf("stream"u8);
+        if (stream < 0)
+        {
+            return pos;
+        }
+
+        var endobj = window[..stream].IndexOf("endobj"u8);
+        if (endobj >= 0)
+        {
+            return pos;
+        }
+
+        var bodyStart = pos + stream + 6;
+        var end = data[bodyStart..].IndexOf("endstream"u8);
+        if (end >= 0)
+        {
+            return bodyStart + end + 9;
+        }
+
+        end = data[bodyStart..].IndexOf("endobj"u8);
+        return end < 0 ? data.Length : bodyStart + end + 6;
     }
 
     private void AddObjectStreamEntries(XrefBuilder builder, Dictionary<int, long> found)
@@ -418,6 +450,11 @@ internal sealed partial class ObjectStore
 
         for (var i = 1; i < entries.Length; i++)
         {
+            if (entries[i].Type == XrefType.InFile && !MentionsCatalog(data, entries[i].Offset))
+            {
+                continue;
+            }
+
             if (entries[i].Type != XrefType.Unset && GetObject(i) is PdfDictionary d && d.IsType(PdfName.Type, PdfName.Catalog))
             {
                 return new PdfDictionary([PdfName.Root], [new PdfReference(i, 0)], this);
@@ -425,6 +462,12 @@ internal sealed partial class ObjectStore
         }
 
         return null;
+    }
+
+    private static bool MentionsCatalog(ReadOnlySpan<byte> data, long offset)
+    {
+        var window = data.Slice((int)offset, (int)Math.Min(4096, data.Length - offset));
+        return window.IndexOf("/Catalog"u8) >= 0;
     }
 
     private static bool IsXrefStreamAt(ReadOnlySpan<byte> data, long offset)

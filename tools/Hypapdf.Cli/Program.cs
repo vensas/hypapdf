@@ -176,6 +176,72 @@ switch (args[0])
         return 0;
     }
 
+    case "fuzz":
+    {
+        var files = Directory.GetFiles(args[1], "*.pdf").Order(StringComparer.Ordinal).ToArray();
+        var iterations = args.Length > 2 ? int.Parse(args[2]) : 2000;
+        var random = new Random(args.Length > 3 ? int.Parse(args[3]) : 12345);
+        var unexpected = 0;
+        var slow = 0;
+        for (var i = 0; i < iterations; i++)
+        {
+            var file = files[random.Next(files.Length)];
+            var bytes = File.ReadAllBytes(file);
+            if (bytes.Length == 0)
+            {
+                continue;
+            }
+
+            var mutations = random.Next(1, 20);
+            for (var m = 0; m < mutations; m++)
+            {
+                var at = random.Next(bytes.Length);
+                switch (random.Next(4))
+                {
+                    case 0: bytes[at] = (byte)random.Next(256); break;
+                    case 1: bytes[at] = (byte)"0123456789[]<>()/ \n"[random.Next(19)]; break;
+                    case 2: Array.Resize(ref bytes, Math.Max(1, at)); break;
+                    default: bytes[at] ^= (byte)(1 << random.Next(8)); break;
+                }
+
+                if (bytes.Length == 0)
+                {
+                    break;
+                }
+            }
+
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                using var pdf = PdfDocument.Open(bytes);
+                _ = pdf.Info.Title;
+                foreach (var page in pdf.Pages)
+                {
+                    page.ExtractText();
+                    _ = page.GetLetters().Count;
+                }
+            }
+            catch (PdfException)
+            {
+            }
+            catch (Exception e)
+            {
+                unexpected++;
+                Console.WriteLine($"UNEXPECTED {Path.GetFileName(file)} iteration {i}: {e.GetType().Name}: {e.Message}\n{e.StackTrace?.Split('\n').FirstOrDefault(l => l.Contains("Hypapdf"))}");
+            }
+
+            if (sw.ElapsedMilliseconds > 2000)
+            {
+                slow++;
+                Console.WriteLine($"SLOW {Path.GetFileName(file)} iteration {i}: {sw.ElapsedMilliseconds} ms");
+                File.WriteAllBytes($"slow-{i}.pdf", bytes);
+            }
+        }
+
+        Console.WriteLine($"{iterations} iterations, {unexpected} unexpected exceptions, {slow} slow");
+        return unexpected == 0 ? 0 : 1;
+    }
+
     case "corpus":
     {
         var outDir = args.Length > 3 && args[2] == "--out" ? args[3] : null;

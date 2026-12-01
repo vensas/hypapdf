@@ -326,13 +326,9 @@ internal sealed partial class ObjectStore
         {
             offset = os.Offsets[index];
         }
-        else
+        else if (os.IndexOf(number) is var at && at >= 0)
         {
-            var at = Array.IndexOf(os.Numbers, number);
-            if (at >= 0)
-            {
-                offset = os.Offsets[at];
-            }
+            offset = os.Offsets[at];
         }
 
         if (offset < 0 || os.First + offset >= os.Data.Length)
@@ -340,7 +336,8 @@ internal sealed partial class ObjectStore
             return null;
         }
 
-        var reader = new ObjectReader(os.Data, os.First + offset, Names, this);
+        var end = Math.Clamp(os.First + os.EndOf(offset), os.First + offset, os.Data.Length);
+        var reader = new ObjectReader(os.Data.AsSpan(0, end), os.First + offset, Names, this);
         return reader.ReadObject();
     }
 
@@ -398,6 +395,43 @@ internal sealed partial class ObjectStore
         public int[] Numbers { get; }
 
         public int[] Offsets { get; }
+
+        private Dictionary<int, int>? _index;
+        private int[]? _sortedOffsets;
+
+        /// <summary>Where the object at <paramref name="offset"/> ends: the next object's offset, or the end of the data.</summary>
+        public int EndOf(int offset)
+        {
+            var sorted = Volatile.Read(ref _sortedOffsets);
+            if (sorted is null)
+            {
+                sorted = (int[])Offsets.Clone();
+                Array.Sort(sorted);
+                Volatile.Write(ref _sortedOffsets, sorted);
+            }
+
+            var at = Array.BinarySearch(sorted, offset + 1);
+            at = at < 0 ? ~at : at;
+            return at < sorted.Length ? sorted[at] : Data.Length - First;
+        }
+
+        /// <summary>The position of an object in this stream when the cross-reference index is wrong; -1 if absent.</summary>
+        public int IndexOf(int number)
+        {
+            var index = Volatile.Read(ref _index);
+            if (index is null)
+            {
+                index = new Dictionary<int, int>(Numbers.Length);
+                for (var i = 0; i < Numbers.Length; i++)
+                {
+                    index.TryAdd(Numbers[i], i);
+                }
+
+                Volatile.Write(ref _index, index);
+            }
+
+            return index.TryGetValue(number, out var at) ? at : -1;
+        }
 
         public static ObjectStream? Parse(PdfStream stream)
         {
