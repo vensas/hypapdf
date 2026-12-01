@@ -242,6 +242,37 @@ switch (args[0])
         return unexpected == 0 ? 0 : 1;
     }
 
+    case "xobjects":
+    {
+        using var pdf = PdfDocument.Open(args[1]);
+        var page = pdf.Pages[int.Parse(args[2]) - 1];
+        var xobjects = page.Resources.GetDictionary("XObject");
+        foreach (var (name, _) in xobjects ?? PdfDictionary.Empty)
+        {
+            var form = xobjects!.GetStream(name.Value)!;
+            Console.WriteLine($"{name} {form.Dictionary.GetName("Subtype")} fonts: {form.Dictionary.GetDictionary("Resources")?.GetDictionary("Font")}");
+            if (form.Dictionary.GetName("Subtype") == "Form")
+            {
+                Console.WriteLine(System.Text.Encoding.Latin1.GetString(form.GetData()).Substring(0, Math.Min(400, form.GetData().Length)));
+            }
+        }
+
+        return 0;
+    }
+
+    case "object":
+    {
+        using var pdf = PdfDocument.Open(args[1]);
+        var obj = pdf.GetObject(int.Parse(args[2]));
+        Console.WriteLine(obj);
+        if (obj is PdfStream stream && args.Length > 3)
+        {
+            Console.WriteLine(System.Text.Encoding.Latin1.GetString(stream.GetData()));
+        }
+
+        return 0;
+    }
+
     case "corpus":
     {
         var outDir = args.Length > 3 && args[2] == "--out" ? args[3] : null;

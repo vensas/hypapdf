@@ -112,7 +112,8 @@ All three text extractors return the same amount of text (3.24 million non-white
 
 **The pdf.js test suite** (692 small, often damaged or unusual files, 77 MiB): Hypapdf extracts text from 688 in
 411 ms (the other 4 are password-protected or damaged, and Poppler's `pdftotext` gets nothing from them either);
-Docnet from 682 in 2,213 ms; PdfPig crashes the process on this corpus.
+Docnet from 682 in 2,213 ms; PdfPig could not be measured, because files such as `issue19800.pdf` kill the process with a stack
+overflow, which .NET cannot catch.
 
 Reproduce with `cd benchmarks && ./fetch-corpus.sh && ./run.sh`.
 
