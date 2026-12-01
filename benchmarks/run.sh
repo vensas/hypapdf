@@ -22,7 +22,7 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-all_projects=(hypapdf pdfpig docnet pdfsharp)
+all_projects=(hypapdf pdfpig docnet pdfiumcore itext mupdf pdfsharp)
 corpus="$here/corpus"
 runs=5
 projects=()
@@ -49,7 +49,11 @@ fi
 
 echo "corpus: $corpus ($(ls "$corpus"/*.pdf | wc -l | tr -d ' ') files, $(du -sh "$corpus" | cut -f1)); runs: $runs; $(dotnet --version)"
 for project in "${projects[@]}"; do
-  dotnet build "$here/$project" -c Release --nologo -v quiet > /dev/null
+  if [[ "$project" == mupdf && "$(uname)" == "Darwin" && "$(uname -m)" == "arm64" ]]; then
+    echo "MuPDF        skipped: no macOS arm64 binaries (use the Containerfile)"
+    continue
+  fi
+  dotnet build "$here/$project" -c Release -p:TargetFrameworks=net10.0 --nologo -v quiet > /dev/null
   dll=$(ls "$here/$project"/bin/Release/net10.0/Benchmarks.*.dll | grep -v Workload)
   for task in "${tasks[@]}"; do
     dotnet "$dll" --task "$task" --corpus "$corpus" --runs 1 > /dev/null 2>&1 && status=0 || status=$?

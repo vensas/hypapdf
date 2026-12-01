@@ -1,0 +1,45 @@
+# Linux arm64 (Debian container in Podman, 8 vCPUs of the same M1 Max), .NET 10.0.404 SDK, 2026-12-01
+# same library versions plus MuPDF.NET 4.1.2 (MuPDF 1.28.6); podman run --rm hypapdf-bench
+corpus: /src/benchmarks/corpus (8 files, 31M); runs: 5; 10.0.404
+Hypapdf      open                 32.1 ms     963.2 MiB/s  alloc      31.3 MiB  files 8/8  chars 1298
+  peak RSS 104 MiB
+Hypapdf      text                322.1 ms      96.0 MiB/s  alloc      75.8 MiB  files 8/8  chars 3242398
+  peak RSS 126 MiB
+Hypapdf      text-parallel       116.3 ms     265.9 MiB/s  alloc      88.8 MiB  files 8/8  chars 3242398
+  peak RSS 157 MiB
+PdfPig       open                177.2 ms     174.5 MiB/s  alloc     133.6 MiB  files 8/8  chars 1298
+  peak RSS 190 MiB
+PdfPig       text               2528.6 ms      12.2 MiB/s  alloc    2456.3 MiB  files 8/8  chars 3240995
+  peak RSS 209 MiB
+Docnet       open                 49.4 ms     626.4 MiB/s  alloc       0.0 MiB  files 8/8  chars 1298
+  peak RSS 97 MiB
+Docnet       text               3441.3 ms       9.0 MiB/s  alloc      15.5 MiB  files 8/8  chars 3242385
+  peak RSS 122 MiB
+PDFium       open                 34.3 ms     902.2 MiB/s  alloc       0.0 MiB  files 8/8  chars 1298
+  peak RSS 76 MiB
+PDFium       text               1752.2 ms      17.6 MiB/s  alloc       8.0 MiB  files 8/8  chars 3242385
+  peak RSS 97 MiB
+iText        open                789.2 ms      39.2 MiB/s  alloc     464.5 MiB  files 8/8  chars 1298
+  peak RSS 310 MiB
+iText        text               3578.5 ms       8.6 MiB/s  alloc    6599.4 MiB  files 8/8  chars 3240994
+  peak RSS 367 MiB
+MuPDF        open                 48.0 ms     643.6 MiB/s  alloc       0.0 MiB  files 8/8  chars 1298
+  peak RSS 113 MiB
+MuPDF        text              11411.2 ms       2.7 MiB/s  alloc    1863.2 MiB  files 8/8  chars 3175479
+  peak RSS 193 MiB
+PDFsharp     open               1233.2 ms      25.1 MiB/s  alloc     796.5 MiB  files 8/8  chars 1298
+  peak RSS 271 MiB
+
+# pdf.js test suite (692 files): podman run -v <corpus>:/corpus hypapdf-bench benchmarks/run.sh --runs 3 --task text --corpus /corpus ...
+corpus: /corpus (692 files, 78M); runs: 3; 10.0.404
+Hypapdf      text                492.7 ms     154.0 MiB/s  alloc     318.8 MiB  files 688/692  chars 1180617
+  peak RSS 280 MiB
+PDFium       text               1376.5 ms      55.1 MiB/s  alloc       8.8 MiB  files 683/692  chars 1222179
+  peak RSS 181 MiB
+Docnet       text               2317.4 ms      32.7 MiB/s  alloc       6.0 MiB  files 682/692  chars 1222167
+  peak RSS 181 MiB
+iText        text               3626.8 ms      20.9 MiB/s  alloc    5040.8 MiB  files 644/692  chars 1266238
+  ... 28 more failures
+  peak RSS 674 MiB
+MuPDF        text               9795.7 ms       7.7 MiB/s  alloc    1125.8 MiB  files 685/692  chars 1211274
+  peak RSS 274 MiB

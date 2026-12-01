@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\workload\Benchmarks.Workload.csproj" />
+    <PackageReference Include="itext" Version="9.8.1" />
+    <PackageReference Include="itext.bouncy-castle-adapter" Version="9.8.1.1" />
+  </ItemGroup>
+</Project>

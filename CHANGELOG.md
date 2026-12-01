@@ -31,5 +31,6 @@ First version.
   duplicate glyphs from fake bold and Latin ligatures are handled.
 - Limits for untrusted input: `PdfReadOptions.MaxDecodedStreamBytes`, `MaxObjects` and `MaxFormDepth`; errors are
   reported as `PdfFormatException` and `PdfEncryptedException`.
-- Benchmarks against PdfPig, Docnet.Core (PDFium) and PDFsharp, a developer CLI with corpus and fuzz commands, and
+- Benchmarks against PdfPig, PDFium (PDFiumCore and Docnet.Core), iText, MuPDF.NET and PDFsharp on macOS and in a
+  Linux container, a developer CLI with corpus and fuzz commands, and
   test data generated with ReportLab, pypdf and fontTools.

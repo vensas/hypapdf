@@ -1,8 +1,8 @@
 # Hypapdf
 
 **A fast, dependency-free PDF reader for .NET.** Opens PDFs, exposes their structure and metadata, decodes streams
-and extracts text with glyph positions — several times faster than the other .NET PDF libraries, safe for untrusted
-input, and thread-safe so pages can be read in parallel.
+and extracts text with glyph positions. Its text extraction is 5 to 35 times faster than every other open-source .NET option measured,
+including native PDFium and MuPDF, safe for untrusted input, and thread-safe so pages can be read in parallel.
 
 ![.NET 8 | 9 | 10 | 11](https://img.shields.io/badge/.NET-8_%7C_9_%7C_10_%7C_11-512bd4?style=flat-square)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache_2.0-22c55e?style=flat-square)](LICENSE)
@@ -93,30 +93,53 @@ is pooled and released after each page.
 
 ## Performance
 
-Text extraction, best of 5 passes over the documents, one after another on one thread unless noted. Hardware:
-Apple M1 Max (10 cores), 64 GB, macOS 26; .NET 10 (SDK 11.0.100). Libraries: Hypapdf 0.1.0, PdfPig 0.1.16
-(`ContentOrderTextExtractor`), Docnet.Core 2.6.0 (PDFium), PDFsharp 6.2.4 (no text extraction, opening only).
+Every open-source .NET library that can read PDF text was measured on the same files, each in its own process,
+best of several passes, one document after another on one thread unless noted:
+
+- **PdfPig** 0.1.16 (`ContentOrderTextExtractor`), managed
+- **iText** 9.8.1 (`SimpleTextExtractionStrategy`, the content-order strategy), managed
+- **PDFium**, the engine of Chrome's PDF viewer: called directly through PDFiumCore 4688 with pdfium-binaries
+  160.0.8193, and through **Docnet.Core** 2.6.0
+- **MuPDF.NET** 4.1.2 (MuPDF 1.28.6), Linux only because it ships no macOS arm64 binaries
+- **PDFsharp** 6.2.4, which has no text extraction and is measured for opening only
 
 **Real-world documents** (`benchmarks/fetch-corpus.sh`: the ISO 32000-1 specification, IRS Publication 17 and form
-1040, two arXiv papers, *Free Culture*, two papers from the pdf.js test suite; 8 files, 31 MiB, 1,298 pages):
+1040, two arXiv papers, *Free Culture*, two papers from the pdf.js test suite; 8 files, 31 MiB, 1,298 pages).
+Apple M1 Max, .NET 10; macOS 26 natively, and Linux arm64 in a Podman container (`benchmarks/Containerfile`):
 
-| Library | Extract text | Allocated | Peak RSS | Open + page count |
+| Library | Extract text, macOS | Extract text, Linux | Open + page count, macOS | Open, Linux |
 | --- | ---: | ---: | ---: | ---: |
-| **Hypapdf** | **279 ms** | 76 MiB | 132 MiB | **22 ms** |
-| **Hypapdf**, pages in parallel | **116 ms** | 88 MiB | 171 MiB | |
-| PdfPig | 2,016 ms (7.2× slower) | 2,456 MiB | 230 MiB | 104 ms |
-| Docnet (PDFium) | 3,194 ms (11.4× slower) | 16 MiB managed | 170 MiB | 40 ms |
-| PDFsharp | — | | | 1,117 ms |
+| **Hypapdf** | **283 ms** | **322 ms** | **23 ms** | **32 ms** |
+| **Hypapdf**, pages in parallel | **85 ms** | **116 ms** | | |
+| PDFium (PDFiumCore) | 1,503 ms (5.3×) | 1,752 ms (5.4×) | 30 ms | 34 ms |
+| PdfPig | 2,053 ms (7.3×) | 2,529 ms (7.9×) | 108 ms | 177 ms |
+| iText | 3,057 ms (10.8×) | 3,579 ms (11.1×) | 624 ms | 789 ms |
+| Docnet (PDFium) | 3,214 ms (11.4×) | 3,441 ms (10.7×) | 39 ms | 49 ms |
+| MuPDF.NET | — | 11,411 ms (35×) | — | 48 ms |
+| PDFsharp | — | — | 1,122 ms | 1,233 ms |
 
-All three text extractors return the same amount of text (3.24 million non-whitespace characters, within 0.1%).
+Factors are relative to Hypapdf on one thread. Hypapdf allocates 76 MiB for the text run, against 2.5 GiB for
+PdfPig and 6.5 GiB for iText. Hypapdf, PdfPig, iText and PDFium return the same amount of text (3.24 million
+non-whitespace characters, within 0.1%); MuPDF returns 2% less.
 
-**The pdf.js test suite** (692 small, often damaged or unusual files, 77 MiB): Hypapdf extracts text from 688 in
-411 ms (the other 4 are password-protected or damaged, and Poppler's `pdftotext` gets nothing from them either);
-Docnet from 682 in 2,213 ms; PdfPig could not be measured, because files such as `issue19800.pdf` kill the process with a stack
-overflow, which .NET cannot catch.
+**The pdf.js test suite** (692 small, often damaged or unusual files, 77 MiB; Linux):
 
-Reproduce with `cd benchmarks && ./fetch-corpus.sh && ./run.sh`; the raw output is in
-`benchmarks/results/`. iText (AGPL) and commercial libraries are not included.
+| Library | Extract text | Files read |
+| --- | ---: | ---: |
+| **Hypapdf** | **493 ms** | 688 |
+| PDFium (PDFiumCore) | 1,377 ms | 683 |
+| Docnet (PDFium) | 2,317 ms | 682 |
+| iText | 3,627 ms | 644 |
+| MuPDF.NET | 9,796 ms | 685 |
+| PdfPig | crashes | — |
+
+Hypapdf's 4 failures are password-protected or damaged files that Poppler's `pdftotext` gets nothing from either.
+PdfPig could not be measured, because files such as `issue19800.pdf` kill the process with a stack overflow, which
+.NET cannot catch.
+
+Not measured: commercial libraries (Aspose, Syncfusion, IronPDF, Docotic), and Free Spire.PDF, whose free
+edition reads only the first 10 pages of a document. Reproduce with `cd benchmarks && ./fetch-corpus.sh && ./run.sh`
+(or the Containerfile); the raw output is in `benchmarks/results/`.
 
 ### Why it is fast
 

@@ -1,0 +1,11 @@
+# Linux environment for the benchmarks (MuPDF.NET ships no macOS arm64 binaries).
+#   podman build -t hypapdf-bench -f benchmarks/Containerfile .
+#   podman run --rm hypapdf-bench
+FROM mcr.microsoft.com/dotnet/sdk:10.0
+RUN apt-get update && apt-get install -y --no-install-recommends time libfontconfig1 && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+COPY . .
+RUN find benchmarks -name packages.lock.json -delete && for p in hypapdf pdfpig docnet pdfsharp itext mupdf pdfiumcore; do \
+      dotnet build benchmarks/$p -c Release -p:TargetFrameworks=net10.0 --nologo -v quiet || exit 1; \
+    done
+CMD ["benchmarks/run.sh", "--runs", "5"]
