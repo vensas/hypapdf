@@ -21,7 +21,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="..\..\testdata\*.pdf" LinkBase="testdata" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\testdata\*.pdf;..\..\testdata\*.ttf" LinkBase="testdata" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

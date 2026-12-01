@@ -1,7 +1,7 @@
 """Generates the test PDFs in this directory with independent tools (ReportLab and pypdf).
 
-    python3 -m venv venv && venv/bin/pip install reportlab pypdf cryptography
-    venv/bin/python generate.py [path/to/DejaVuSans.ttf]
+    python3 -m venv venv && venv/bin/pip install reportlab pypdf cryptography fonttools
+    venv/bin/python generate.py path/to/DejaVuSans.ttf
 
 The output is deterministic apart from the random encryption salts.
 """
@@ -129,6 +129,27 @@ def object_streams(data):
     return out.getvalue()
 
 
+def font_subsets(font_path):
+    """Small DejaVu Sans subsets: one with a Unicode cmap, one with only post-table glyph names."""
+    from fontTools import subset
+    from fontTools.ttLib import TTFont as FTFont
+
+    options = subset.Options()
+    options.glyph_names = True
+    options.notdef_outline = True
+    options.name_IDs = []
+    font = FTFont(font_path)
+    subsetter = subset.Subsetter(options)
+    subsetter.populate(text="GKüß Hello")
+    subsetter.subset(font)
+    with_cmap = io.BytesIO()
+    font.save(with_cmap)
+    del font["cmap"]
+    names_only = io.BytesIO()
+    font.save(names_only)
+    return with_cmap.getvalue(), names_only.getvalue()
+
+
 def main():
     files = {
         "basic.pdf": basic(),
@@ -138,6 +159,7 @@ def main():
     }
     if len(sys.argv) > 1:
         files["truetype.pdf"] = truetype(sys.argv[1])
+        files["dejavu-subset.ttf"], files["dejavu-subset-post.ttf"] = font_subsets(sys.argv[1])
     plain = files["basic.pdf"]
     for name, algorithm in [("rc4-40", "RC4-40"), ("rc4-128", "RC4-128"), ("aes-128", "AES-128"), ("aes-256", "AES-256"), ("aes-256-r5", "AES-256-R5")]:
         files[f"encrypted-{name}.pdf"] = encrypt(plain, algorithm, "", "owner-secret")
