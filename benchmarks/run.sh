@@ -12,7 +12,7 @@
 #   text-parallel  extract the text of every page on all processors (libraries that support it)
 #
 # Each line reports the best of --runs passes over all files, the bytes allocated by that pass, and the peak
-# resident set size of the process (from /usr/bin/time).
+# resident set size of the process (from /usr/bin/time). A library that does not support a task is skipped.
 #
 # Options:
 #   --corpus <dir>     directory of PDFs (default: corpus)
@@ -52,6 +52,8 @@ for project in "${projects[@]}"; do
   dotnet build "$here/$project" -c Release --nologo -v quiet > /dev/null
   dll=$(ls "$here/$project"/bin/Release/net10.0/Benchmarks.*.dll | grep -v Workload)
   for task in "${tasks[@]}"; do
-    rss dotnet "$dll" --task "$task" --corpus "$corpus" --runs "$runs" 2>&1 | grep -v "not supported" || true
+    dotnet "$dll" --task "$task" --corpus "$corpus" --runs 1 > /dev/null 2>&1 && status=0 || status=$?
+    [[ $status -eq 3 ]] && continue
+    rss dotnet "$dll" --task "$task" --corpus "$corpus" --runs "$runs" 2>&1 || true
   done
 done

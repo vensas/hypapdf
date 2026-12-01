@@ -21,7 +21,7 @@ public interface IPdfLibrary
 /// <summary>
 /// The shared command line: <c>--task open|text|text-parallel --corpus &lt;dir|file&gt; [--runs n] [--list]</c>.
 /// Files are read into memory first; each run processes every file once. The best run is reported, with the
-/// bytes allocated by it and the peak working set of the process.
+/// bytes allocated by it.
 /// </summary>
 public static class Runner
 {
@@ -62,8 +62,7 @@ public static class Runner
 
         if (results.All(r => r == -1) && failures.Count == 0)
         {
-            Console.WriteLine($"{library.Name,-12} {task,-14} not supported");
-            return 0;
+            return 3;
         }
 
         var best = TimeSpan.MaxValue;
@@ -95,10 +94,20 @@ public static class Runner
             }
         }
 
-        var peak = Process.GetCurrentProcess().PeakWorkingSet64 is > 0 and var p ? p : Environment.WorkingSet;
         var ok = results.Count(r => r >= 0);
+        if (ok == 0)
+        {
+            Console.WriteLine($"{library.Name,-12} {task,-14} failed on every file");
+            foreach (var failure in failures.Take(3))
+            {
+                Console.WriteLine($"  failed: {failure}");
+            }
+
+            return 1;
+        }
+
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-            $"{library.Name,-12} {task,-14} {best.TotalMilliseconds,10:F1} ms  {bytes / 1048576.0 / best.TotalSeconds,8:F1} MiB/s  alloc {bestAlloc / 1048576.0,9:F1} MiB  peak {peak / 1048576.0,7:F0} MiB  files {ok}/{files.Length}  chars {results.Where(r => r > 0).Sum()}"));
+            $"{library.Name,-12} {task,-14} {best.TotalMilliseconds,10:F1} ms  {bytes / 1048576.0 / best.TotalSeconds,8:F1} MiB/s  alloc {bestAlloc / 1048576.0,9:F1} MiB  files {ok}/{files.Length}  chars {results.Where(r => r > 0).Sum()}"));
         if (perFile)
         {
             for (var i = 0; i < files.Length; i++)

@@ -1,0 +1,157 @@
+# Hypapdf
+
+**A fast, dependency-free PDF reader for .NET.** Opens PDFs, exposes their structure and metadata, decodes streams
+and extracts text with glyph positions — several times faster than the other .NET PDF libraries, safe for untrusted
+input, and thread-safe so pages can be read in parallel.
+
+![.NET 8 | 9 | 10 | 11](https://img.shields.io/badge/.NET-8_%7C_9_%7C_10_%7C_11-512bd4?style=flat-square)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache_2.0-22c55e?style=flat-square)](LICENSE)
+
+Hypapdf is a sibling of [Hypaxel](https://github.com/vensas/hypaxel), the streaming XLSX library, and follows the
+same rules: no runtime dependencies, reproducible benchmarks against the libraries you would otherwise use, and
+input treated as hostile.
+
+## When to use it
+
+- Index or search PDFs (document stores, RAG pipelines, e-discovery): extract the text of many documents quickly.
+- Read invoices, forms and reports in a web service: text, filled-in form fields, metadata, page geometry.
+- Inspect PDFs: page count, version, encryption, the raw object model and decoded streams.
+
+Hypapdf reads; it does not render, edit or write PDFs, and it does not run OCR on scanned pages.
+
+## Install
+
+```bash
+dotnet add package Hypapdf
+```
+
+Targets .NET 8, 9, 10 and 11. No other packages are needed.
+
+## Quick look
+
+```csharp
+using Hypapdf;
+
+using var pdf = PdfDocument.Open("report.pdf");          // or a byte[], ReadOnlyMemory<byte> or Stream
+Console.WriteLine($"{pdf.PageCount} pages, PDF {pdf.Version}, title: {pdf.Info.Title}");
+
+foreach (var page in pdf.Pages)
+{
+    Console.WriteLine(page.ExtractText());
+}
+
+// All pages at once, on every processor; pages are separated by form feeds.
+string all = pdf.ExtractText(new PdfTextOptions { MaxDegreeOfParallelism = 0 });
+
+// Glyphs with their positions in user space (points, origin bottom left).
+foreach (var letter in pdf.Pages[0].GetLetters())
+{
+    Console.WriteLine($"{letter.Value} at ({letter.X:F1}, {letter.Y:F1}) size {letter.FontSize:F1} {letter.FontName}");
+}
+```
+
+Encrypted documents open with the empty password, or with `new PdfReadOptions { Password = "..." }` (user or owner
+password). In ASP.NET Core, read an upload with `await PdfDocument.OpenAsync(request.Body)`.
+
+## Features
+
+| Area | Supported |
+| --- | --- |
+| File structure | Cross-reference tables and streams, hybrid files, incremental updates, object streams, linearized files, junk before the header, wrong `/Length` values; damaged or missing cross-reference data is rebuilt by scanning the file (`WasRepaired`) |
+| Filters | FlateDecode (tolerates missing headers, bad checksums and truncation), LZWDecode, ASCII85Decode, ASCIIHexDecode, RunLengthDecode, PNG and TIFF predictors; image filters (DCT, JPX, JBIG2, CCITT) are left encoded |
+| Encryption | Standard security handler: RC4 40–128 bit, AES-128, AES-256 (revisions 2–6), crypt filters, user and owner passwords, permissions |
+| Pages | Page tree with inherited resources, media box, crop box and rotation; decoded content streams |
+| Metadata | Document information (title, author, subject, keywords, creator, producer, dates), XMP, version |
+| Text | Content order with spaces and line breaks from glyph positions; simple fonts (standard encodings, Differences, Adobe Glyph List, built-in Type 1 encodings, Type 3), composite fonts (ToUnicode, embedded and predefined CMaps including Shift JIS, EUC, GBK, Big Five and UHC, embedded TrueType cmap and post tables), vertical writing, Form XObjects, annotation appearances such as filled-in form fields, fake-bold duplicates removed, Latin ligatures expanded |
+| Object model | Dictionaries, arrays, streams, names, strings (PDFDocEncoding, UTF-16, UTF-8), numbers, references; `GetObject`, `Resolve`, `Catalog`, `Trailer` |
+
+## API
+
+| Member | Description |
+| --- | --- |
+| `PdfDocument.Open(path \| byte[] \| ReadOnlyMemory<byte> \| Stream, PdfReadOptions?)`, `OpenAsync(Stream, ...)` | Opens a document. Only the cross-reference data is read; everything else is parsed on first use. |
+| `PageCount`, `Pages`, `Info`, `Version`, `IsEncrypted`, `Permissions`, `WasRepaired`, `XmpMetadata` | Document properties. |
+| `ExtractText(PdfTextOptions?)` | Text of all pages, separated by `\f`. |
+| `Catalog`, `Trailer`, `GetObject(int)`, `Resolve(PdfObject)` | The object model. |
+| `PdfPage.ExtractText(PdfTextOptions?)`, `GetLetters()` | Text of one page, or every glyph with its position, size and font. |
+| `PdfPage.MediaBox`, `CropBox`, `Rotation`, `Width`, `Height`, `Resources`, `Dictionary`, `GetContentData()` | Page properties. |
+| `PdfStream.GetData()`, `GetRawData()` | Decoded and raw stream bytes. |
+
+`PdfTextOptions`: `MaxDegreeOfParallelism` (1; 0 = all processors), `IncludeAnnotations` (true), `WordGapRatio`
+(0.15 of the font size), `LineGapRatio` (0.5), `RemoveDuplicateGlyphs` (true).
+
+`PdfReadOptions`: `Password`, `MaxDecodedStreamBytes` (256 MiB), `MaxObjects` (16 million), `MaxFormDepth` (32).
+
+Errors: `PdfFormatException` when the input is not a PDF or is damaged beyond repair (or a stream exceeds the
+decoding limit), `PdfEncryptedException` when a password is needed or wrong, or the document uses a public-key
+security handler. Malformed input is meant to surface only as these exceptions, never as a crash or a hang; mutation
+fuzzing over the pdf.js test suite (50,000 damaged files so far) checks this.
+
+**Threads.** `PdfDocument`, `PdfPage` and the object model are safe to use from several threads at once.
+**Memory.** The file is held in memory (a `byte[]` you pass is used in place, not copied); decoded page content
+is pooled and released after each page.
+
+## Performance
+
+Text extraction, best of 5 passes over the documents, one after another on one thread unless noted. Hardware:
+Apple M1 Max (10 cores), 64 GB, macOS 26; .NET 10 (SDK 11.0.100). Libraries: Hypapdf 0.1.0, PdfPig 0.1.16
+(`ContentOrderTextExtractor`), Docnet.Core 2.6.0 (PDFium), PDFsharp 6.2.4 (no text extraction, opening only).
+
+**Real-world documents** (`benchmarks/fetch-corpus.sh`: the ISO 32000-1 specification, IRS Publication 17 and form
+1040, two arXiv papers, *Free Culture*, two papers from the pdf.js test suite; 8 files, 31 MiB, 1,298 pages):
+
+| Library | Extract text | Allocated | Peak RSS | Open + page count |
+| --- | ---: | ---: | ---: | ---: |
+| **Hypapdf** | **280 ms** | 76 MiB | 131 MiB | **22 ms** |
+| **Hypapdf**, pages in parallel | **121 ms** | 87 MiB | 168 MiB | |
+| PdfPig | 2,045 ms (7.3× slower) | 2,456 MiB | 230 MiB | 144 ms |
+| Docnet (PDFium) | 3,217 ms (11.5× slower) | 16 MiB managed | 170 MiB | 35 ms |
+| PDFsharp | — | | | 1,110 ms |
+
+All three text extractors return the same amount of text (3.24 million non-whitespace characters, within 0.1%).
+
+**The pdf.js test suite** (692 small, often damaged or unusual files, 77 MiB): Hypapdf extracts text from 688 in
+411 ms (the other 4 are password-protected or damaged, and Poppler's `pdftotext` gets nothing from them either);
+Docnet from 682 in 2,213 ms; PdfPig crashes the process on this corpus.
+
+Reproduce with `cd benchmarks && ./fetch-corpus.sh && ./run.sh`.
+
+### Why it is fast
+
+- The file stays in memory and is parsed lazily, straight from bytes: no stream abstraction, no tokens as objects.
+- The lexer parses numbers in a single pass; names are interned per document without locks on lookup.
+- Fonts are compiled once per document into code-indexed tables of widths and Unicode strings, so a glyph costs
+  two array reads; text is appended without allocating per glyph.
+- Page content is inflated (and decrypted) into pooled buffers; the text builder is reused per thread.
+- Pages are independent and the document is thread-safe, so `ExtractText` can use every core.
+
+## Text quality
+
+Hypapdf extracts text in content order, like `pdftotext -raw`, inserting spaces and line breaks from the glyph
+positions. Over the 210 files of the pdf.js test suite with text, its output matches `pdftotext -raw` (Poppler) with
+a word-level F1 of 0.95 weighted by length; most of the remaining differences are files where one of the two
+produces garbage (custom encodings without ToUnicode), dot leaders, or annotations Poppler draws differently.
+
+## Limitations
+
+- No reading-order analysis for multi-column layouts: text comes in the order the page draws it.
+- Composite fonts that have neither a ToUnicode map nor an embedded TrueType cmap only map the ASCII range of the
+  Adobe CJK collections; full CID-to-Unicode tables are not included.
+- Right-to-left text is returned in visual (drawing) order.
+- CFF font programs are not parsed for built-in encodings.
+- Files larger than 2 GB and public-key encryption are not supported.
+
+## Development
+
+```bash
+dotnet format --verify-no-changes && dotnet build -c Release && dotnet test -c Release
+dotnet run --project tools/Hypapdf.Cli -c Release -- text file.pdf     # also: info, fonts, letters, corpus, fuzz
+```
+
+Test files are generated by `testdata/generate.py` with ReportLab, pypdf and fontTools. `AGENTS.md` describes the
+layout and the rules for changes.
+
+## License
+
+Apache License 2.0, copyright vensas GmbH. Third-party data (the Adobe Glyph List, the standard encodings and
+Core14 metrics) is listed in [NOTICE](NOTICE).
