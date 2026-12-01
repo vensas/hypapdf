@@ -3,10 +3,11 @@ using System.Buffers.Binary;
 namespace Hypapdf.Fonts;
 
 /// <summary>
-/// Reads the Unicode <c>cmap</c> subtable of an embedded TrueType/OpenType font and inverts it (glyph id to Unicode),
+/// Reads the Unicode <c>cmap</c> subtable (and the <c>post</c> glyph names) of an embedded TrueType/OpenType font and
+/// inverts it (glyph id to Unicode),
 /// for composite fonts that have no ToUnicode map.
 /// </summary>
-internal static class TrueTypeCmap
+internal static partial class TrueTypeCmap
 {
     private const int MaxGlyphs = 65536;
 
@@ -41,21 +42,36 @@ internal static class TrueTypeCmap
 
         var numTables = BinaryPrimitives.ReadUInt16BigEndian(font[(start + 4)..]);
         var cmap = -1;
+        var post = -1;
         for (var i = 0; i < numTables; i++)
         {
             var record = font.Slice(start + 12 + (i * 16), 16);
             if (record.StartsWith("cmap"u8))
             {
                 cmap = (int)BinaryPrimitives.ReadUInt32BigEndian(record[8..]);
-                break;
+            }
+            else if (record.StartsWith("post"u8))
+            {
+                post = (int)BinaryPrimitives.ReadUInt32BigEndian(record[8..]);
             }
         }
 
-        if (cmap < 0 || cmap + 4 > font.Length)
+        var map = new Dictionary<int, string>();
+        if (cmap >= 0 && cmap + 4 <= font.Length)
         {
-            return null;
+            ReadCmap(font, cmap, map);
         }
 
+        if (post >= 0 && post + 34 <= font.Length)
+        {
+            ReadPost(font[post..], map);
+        }
+
+        return map.Count > 0 ? map : null;
+    }
+
+    private static void ReadCmap(ReadOnlySpan<byte> font, int cmap, Dictionary<int, string> map)
+    {
         var count = BinaryPrimitives.ReadUInt16BigEndian(font[(cmap + 2)..]);
         var best = -1;
         var bestRank = 0;
@@ -81,10 +97,9 @@ internal static class TrueTypeCmap
 
         if (best < 0 || best + 2 > font.Length)
         {
-            return null;
+            return;
         }
 
-        var map = new Dictionary<int, string>();
         var format = BinaryPrimitives.ReadUInt16BigEndian(font[best..]);
         if (format == 4)
         {
@@ -94,8 +109,59 @@ internal static class TrueTypeCmap
         {
             ReadFormat12(font[best..], map);
         }
+    }
 
-        return map.Count > 0 ? map : null;
+    /// <summary>Glyph names from the <c>post</c> table (formats 1 and 2), for glyphs the cmap does not cover.</summary>
+    private static void ReadPost(ReadOnlySpan<byte> post, Dictionary<int, string> map)
+    {
+        var format = BinaryPrimitives.ReadUInt32BigEndian(post);
+        if (format == 0x00010000)
+        {
+            for (var gid = 1; gid < MacGlyphNames.Length; gid++)
+            {
+                AddName(map, gid, MacGlyphNames[gid]);
+            }
+
+            return;
+        }
+
+        if (format != 0x00020000)
+        {
+            return;
+        }
+
+        int count = BinaryPrimitives.ReadUInt16BigEndian(post[32..]);
+        var indexes = post.Slice(34, count * 2);
+        var names = new List<string>();
+        for (var at = 34 + (count * 2); at < post.Length;)
+        {
+            var length = post[at];
+            if (at + 1 + length > post.Length)
+            {
+                break;
+            }
+
+            names.Add(System.Text.Encoding.ASCII.GetString(post.Slice(at + 1, length)));
+            at += 1 + length;
+        }
+
+        for (var gid = 1; gid < count; gid++)
+        {
+            int index = BinaryPrimitives.ReadUInt16BigEndian(indexes[(gid * 2)..]);
+            var name = index < MacGlyphNames.Length ? MacGlyphNames[index] : index - MacGlyphNames.Length < names.Count ? names[index - MacGlyphNames.Length] : null;
+            if (name is not null)
+            {
+                AddName(map, gid, name);
+            }
+        }
+    }
+
+    private static void AddName(Dictionary<int, string> map, int gid, string name)
+    {
+        if (!map.ContainsKey(gid) && name != ".notdef" && GlyphList.ToUnicode(name) is { } text)
+        {
+            map[gid] = Ligatures.Expand(text)!;
+        }
     }
 
     private static void Add(Dictionary<int, string> map, int glyph, int codePoint)

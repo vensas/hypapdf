@@ -528,8 +528,23 @@ internal sealed class ContentInterpreter<TSink>
         }
 
         var xobjectName = _store.Names.InternEscaped(name);
-        if (resources.GetDictionary(PdfName.XObject)?.Get(xobjectName) is not PdfStream form ||
-            !form.Dictionary.IsType(PdfName.Subtype, PdfName.Form) || !_activeForms.Add(form))
+        if (resources.GetDictionary(PdfName.XObject)?.Get(xobjectName) is PdfStream form && form.Dictionary.IsType(PdfName.Subtype, PdfName.Form))
+        {
+            RunForm(form, resources, Matrix.FromArray(form.Dictionary.GetArray(PdfName.Matrix)).Multiply(_state.Ctm), ref sink, depth);
+        }
+    }
+
+    /// <summary>Runs an annotation appearance stream placed on the page by <paramref name="placement"/>.</summary>
+    public void RunAppearance(PdfStream form, Matrix placement, ref TSink sink)
+    {
+        _state = State.Initial;
+        _stack.Clear();
+        RunForm(form, PdfDictionary.Empty, placement, ref sink, 0);
+    }
+
+    private void RunForm(PdfStream form, PdfDictionary resources, Matrix ctm, ref TSink sink, int depth)
+    {
+        if (!_activeForms.Add(form))
         {
             return;
         }
@@ -552,7 +567,7 @@ internal sealed class ContentInterpreter<TSink>
                 return;
             }
 
-            _state.Ctm = Matrix.FromArray(form.Dictionary.GetArray(PdfName.Matrix)).Multiply(_state.Ctm);
+            _state.Ctm = ctm;
             _operands = new Operand[64];
             Run(content.Memory.Span, form.Dictionary.GetDictionary(PdfName.Resources) ?? resources, ref sink, depth + 1);
         }

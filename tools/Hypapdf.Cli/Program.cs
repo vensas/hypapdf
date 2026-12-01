@@ -159,6 +159,23 @@ switch (args[0])
         return 0;
     }
 
+    case "ttf":
+    {
+        using var pdf = PdfDocument.Open(args[1]);
+        var f = pdf.Pages[0].Resources.GetDictionary("Font")!.GetDictionary(args[2])!;
+        var d = f.GetArray("DescendantFonts")!.Get(0) as PdfDictionary;
+        var file = d!.GetDictionary("FontDescriptor")!.GetStream("FontFile2")!.GetData();
+        Console.WriteLine($"font program {file.Length} bytes, head {Convert.ToHexString(file.AsSpan(0, 16))}");
+        var map = Hypapdf.Fonts.TrueTypeCmap.GlyphToUnicode(file);
+        Console.WriteLine($"glyphs mapped: {map?.Count}");
+        if (d.Get("CIDToGIDMap") is PdfStream c2g)
+        {
+            Console.WriteLine($"cid2gid: {Convert.ToHexString(c2g.GetData().AsSpan(0, Math.Min(64, c2g.GetData().Length)))}");
+        }
+
+        return 0;
+    }
+
     case "corpus":
     {
         var outDir = args.Length > 3 && args[2] == "--out" ? args[3] : null;

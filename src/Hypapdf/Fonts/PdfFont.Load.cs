@@ -65,6 +65,8 @@ internal sealed partial class PdfFont
         if (_toUnicode is null && !_identityToUnicode && _codeKind is CodeKind.Double or CodeKind.CMap)
         {
             LoadGlyphUnicode(descendant, store, out _glyphUnicode, out _cidToGid);
+            var ordering = descendant.GetDictionary(PdfName.CIDSystemInfo)?.GetText("Ordering");
+            _cjkCollection = ordering is "Japan1" or "GB1" or "CNS1" or "Korea1";
         }
 
         _defaultWidth = descendant.GetNumber(PdfName.DW, 1000) / 1000;

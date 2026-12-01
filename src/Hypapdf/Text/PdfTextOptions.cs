@@ -19,8 +19,14 @@ public sealed class PdfTextOptions
     /// </summary>
     public double LineGapRatio { get; init; } = 0.5;
 
-    /// <summary>Skip a glyph that repeats the previous one at (almost) the same position, as done to fake bold text (default true).</summary>
+    /// <summary>Skip glyphs drawn again at (almost) the position of a recent identical glyph, as done to fake bold text (default true).</summary>
     public bool RemoveDuplicateGlyphs { get; init; } = true;
+
+    /// <summary>
+    /// Include the text of visible annotations, such as filled-in form fields and free-text notes, after the page text
+    /// (default true).
+    /// </summary>
+    public bool IncludeAnnotations { get; init; } = true;
 
     internal static PdfTextOptions Default { get; } = new();
 }

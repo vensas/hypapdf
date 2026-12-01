@@ -26,6 +26,7 @@ internal sealed partial class PdfFont
     private readonly bool _identityToUnicode;
     private readonly Dictionary<int, string>? _glyphUnicode;
     private readonly ushort[]? _cidToGid;
+    private readonly bool _cjkCollection;
     private readonly ConcurrentDictionary<int, string>? _legacyCache;
 
     private PdfFont(string name)
@@ -179,14 +180,17 @@ internal sealed partial class PdfFont
 
     private string GlyphUnicode(int code)
     {
-        if (_glyphUnicode is null)
+        var cid = CidOf(code);
+        if (_glyphUnicode is not null)
         {
-            return string.Empty;
+            var gid = _cidToGid is null ? cid : (uint)cid < (uint)_cidToGid.Length ? _cidToGid[cid] : 0;
+            if (_glyphUnicode.TryGetValue(gid, out var text))
+            {
+                return text;
+            }
         }
 
-        var cid = CidOf(code);
-        var gid = _cidToGid is null ? cid : (uint)cid < (uint)_cidToGid.Length ? _cidToGid[cid] : 0;
-        return _glyphUnicode.TryGetValue(gid, out var text) ? text : string.Empty;
+        return _cjkCollection && cid is >= 1 and <= 95 ? CachedChar(cid + 31) : string.Empty;
     }
 
     private int CidOf(int code)

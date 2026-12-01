@@ -139,4 +139,23 @@ public class TextTests
         Assert.Equal("First Second", doc.Pages[0].ExtractText());
         Assert.EndsWith("ET\n", System.Text.Encoding.ASCII.GetString(doc.Pages[0].GetContentData()), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void AnnotationAppearancesAreIncludedAndPlaced()
+    {
+        var pdf = TestPdf.WithPages("BT /F1 12 Tf 72 720 Td (Page text) Tj ET");
+        pdf.Add(10, "<< /Type /Page /Parent 2 0 R /Contents 11 0 R /Annots [30 0 R 31 0 R 32 0 R] >>");
+        pdf.Add(30, "<< /Type /Annot /Subtype /Widget /Rect [100 100 300 120] /AP << /N 40 0 R >> >>");
+        pdf.Add(31, "<< /Type /Annot /Subtype /Widget /F 2 /Rect [100 200 300 220] /AP << /N 40 0 R >> >>");
+        pdf.Add(32, "<< /Type /Annot /Subtype /Widget /Rect [100 300 300 320] /AS /On /AP << /N << /On 41 0 R /Off 40 0 R >> >> >>");
+        pdf.AddStream(40, "/Type /XObject /Subtype /Form /BBox [0 0 100 10] /Resources << /Font << /F1 3 0 R >> >>", TestPdf.Ascii("BT /F1 8 Tf 2 2 Td (Field value) Tj ET"));
+        pdf.AddStream(41, "/Type /XObject /Subtype /Form /BBox [0 0 200 20] /Resources << /Font << /F1 3 0 R >> >>", TestPdf.Ascii("BT /F1 8 Tf 2 2 Td (Checked) Tj ET"));
+        using var doc = PdfDocument.Open(pdf.Build());
+        Assert.Equal("Page text\nField value\nChecked", doc.Pages[0].ExtractText());
+        Assert.Equal("Page text", doc.Pages[0].ExtractText(new PdfTextOptions { IncludeAnnotations = false }));
+        var field = doc.Pages[0].GetLetters().First(l => l.Value == "F");
+        Assert.Equal(104, field.X, 3);
+        Assert.Equal(104, field.Y, 3);
+        Assert.Equal(16, field.FontSize, 3);
+    }
 }

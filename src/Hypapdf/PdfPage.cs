@@ -7,6 +7,9 @@ namespace Hypapdf;
 /// <summary>A page of a <see cref="PdfDocument"/>. Inherited attributes (resources, boxes, rotation) are resolved.</summary>
 public sealed class PdfPage
 {
+    private const int HiddenFlag = 2;
+    private const int NoViewFlag = 32;
+
     private readonly PdfDocument _document;
     private readonly PdfArray? _mediaBox;
     private readonly PdfArray? _cropBox;
@@ -81,6 +84,11 @@ public sealed class PdfPage
         var sink = new TextSink(data.Memory.Length / 3, options);
         var interpreter = new ContentInterpreter<TextSink>(_document);
         interpreter.Run(data.Memory, Resources, ref sink);
+        if (options.IncludeAnnotations)
+        {
+            RunAnnotations(interpreter, ref sink);
+        }
+
         return sink.Finish();
     }
 
@@ -92,11 +100,64 @@ public sealed class PdfPage
         var sink = new LetterSink();
         var interpreter = new ContentInterpreter<LetterSink>(_document);
         interpreter.Run(data.Memory, Resources, ref sink);
+        RunAnnotations(interpreter, ref sink);
         return sink.Letters;
     }
 
     /// <inheritdoc/>
     public override string ToString() => $"Page {Number}";
+
+    /// <summary>
+    /// Runs the normal appearance of each visible annotation (form fields, free text, stamps), mapping its bounding box
+    /// onto the annotation rectangle as the PDF specification describes (12.5.5).
+    /// </summary>
+    private void RunAnnotations<TSink>(ContentInterpreter<TSink> interpreter, ref TSink sink)
+        where TSink : struct, IGlyphSink
+    {
+        if (Dictionary.GetArray("Annots") is not { } annots)
+        {
+            return;
+        }
+
+        for (var i = 0; i < annots.Count; i++)
+        {
+            if (annots.Get(i) is not PdfDictionary annot || (annot.GetInteger("F", 0) & (HiddenFlag | NoViewFlag)) != 0 || annot.GetName("Subtype") == "Popup")
+            {
+                continue;
+            }
+
+            var normal = annot.GetDictionary("AP")?.Get("N");
+            if (normal is PdfDictionary states && normal is not PdfStream)
+            {
+                normal = annot.GetName("AS") is { } state ? states.Get(state) : null;
+            }
+
+            if (normal is not PdfStream form || PdfRectangle.FromArray(annot.GetArray("Rect")) is not { } rect)
+            {
+                continue;
+            }
+
+            var matrix = Matrix.FromArray(form.Dictionary.GetArray(PdfName.Matrix));
+            var box = PdfRectangle.FromArray(form.Dictionary.GetArray(PdfName.BBox)) ?? rect;
+            var (x1, y1) = matrix.Transform(box.Left, box.Bottom);
+            var (x2, y2) = matrix.Transform(box.Right, box.Top);
+            var (x3, y3) = matrix.Transform(box.Left, box.Top);
+            var (x4, y4) = matrix.Transform(box.Right, box.Bottom);
+            var left = Math.Min(Math.Min(x1, x2), Math.Min(x3, x4));
+            var right = Math.Max(Math.Max(x1, x2), Math.Max(x3, x4));
+            var bottom = Math.Min(Math.Min(y1, y2), Math.Min(y3, y4));
+            var top = Math.Max(Math.Max(y1, y2), Math.Max(y3, y4));
+            if (right - left <= 0 || top - bottom <= 0)
+            {
+                continue;
+            }
+
+            var sx = rect.Width / (right - left);
+            var sy = rect.Height / (top - bottom);
+            var fit = new Matrix(sx, 0, 0, sy, rect.Left - (left * sx), rect.Bottom - (bottom * sy));
+            interpreter.RunAppearance(form, matrix.Multiply(fit), ref sink);
+        }
+    }
 
     internal PooledData ContentData()
     {
