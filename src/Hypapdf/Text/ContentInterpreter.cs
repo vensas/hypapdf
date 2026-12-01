@@ -1,0 +1,619 @@
+using Hypapdf.Filters;
+using Hypapdf.Fonts;
+using Hypapdf.Internal;
+
+namespace Hypapdf.Text;
+
+internal readonly struct Glyph
+{
+    public readonly string Text;
+    public readonly double X;
+    public readonly double Y;
+    public readonly double EndX;
+    public readonly double EndY;
+    public readonly double Size;
+    public readonly double DirectionX;
+    public readonly double DirectionY;
+    public readonly PdfFont Font;
+
+    public Glyph(string text, double x, double y, double endX, double endY, double size, double directionX, double directionY, PdfFont font)
+    {
+        Text = text;
+        X = x;
+        Y = y;
+        EndX = endX;
+        EndY = endY;
+        Size = size;
+        DirectionX = directionX;
+        DirectionY = directionY;
+        Font = font;
+    }
+}
+
+internal interface IGlyphSink
+{
+    void Add(in Glyph glyph);
+}
+
+/// <summary>
+/// Runs the text-related operators of a content stream (graphics state, text state, text showing and Form XObjects)
+/// and reports every glyph with its position to a sink. Everything else, including inline image data, is skipped.
+/// </summary>
+internal sealed class ContentInterpreter<TSink>
+    where TSink : struct, IGlyphSink
+{
+    private const int MaxOperands = 1 << 16;
+    private const int MaxStateDepth = 1024;
+
+    private readonly ObjectStore _store;
+    private readonly FontCache _fonts;
+    private readonly int _maxFormDepth;
+    private readonly List<State> _stack = [];
+    private readonly HashSet<PdfStream> _activeForms = new(ReferenceEqualityComparer.Instance);
+    private Operand[] _operands = new Operand[64];
+    private int _count;
+    private byte[] _scratch = new byte[256];
+    private State _state;
+    private Matrix _tm = Matrix.Identity;
+    private Matrix _tlm = Matrix.Identity;
+    private PdfDictionary _fontResources = PdfDictionary.Empty;
+    private PdfName? _fontName;
+
+    public ContentInterpreter(PdfDocument document)
+    {
+        _store = document.Store;
+        _fonts = document.Fonts;
+        _maxFormDepth = document.Store.Options.MaxFormDepth;
+        _state = State.Initial;
+    }
+
+    private enum OperandKind : byte
+    {
+        Number,
+        Name,
+        String,
+        HexString,
+        ArrayStart,
+        ArrayEnd,
+        Other,
+    }
+
+    public void Run(ReadOnlyMemory<byte> content, PdfDictionary resources, ref TSink sink) => Run(content.Span, resources, ref sink, 0);
+
+    private void Run(ReadOnlySpan<byte> data, PdfDictionary resources, ref TSink sink, int depth)
+    {
+        var lexer = new Lexer(data);
+        _count = 0;
+        while (true)
+        {
+            var kind = lexer.Next();
+            switch (kind)
+            {
+                case TokenKind.End:
+                    return;
+                case TokenKind.Integer:
+                case TokenKind.Real:
+                    Push(OperandKind.Number, lexer.Number, 0, 0);
+                    continue;
+                case TokenKind.Name:
+                    Push(OperandKind.Name, 0, lexer.TokenStart, lexer.TokenLength);
+                    continue;
+                case TokenKind.String:
+                    Push(OperandKind.String, 0, lexer.TokenStart, lexer.TokenLength);
+                    continue;
+                case TokenKind.HexString:
+                    Push(OperandKind.HexString, 0, lexer.TokenStart, lexer.TokenLength);
+                    continue;
+                case TokenKind.ArrayStart:
+                    Push(OperandKind.ArrayStart, 0, 0, 0);
+                    continue;
+                case TokenKind.ArrayEnd:
+                    Push(OperandKind.ArrayEnd, 0, 0, 0);
+                    continue;
+                case TokenKind.DictStart:
+                    SkipDictionary(ref lexer);
+                    Push(OperandKind.Other, 0, 0, 0);
+                    continue;
+                case TokenKind.Keyword:
+                    Execute(ref lexer, data, resources, ref sink, depth);
+                    _count = 0;
+                    continue;
+                default:
+                    continue;
+            }
+        }
+    }
+
+    private void Push(OperandKind kind, double number, int start, int length)
+    {
+        if (_count == _operands.Length)
+        {
+            if (_count >= MaxOperands)
+            {
+                return;
+            }
+
+            Array.Resize(ref _operands, _count * 2);
+        }
+
+        _operands[_count++] = new Operand(kind, number, start, length);
+    }
+
+    private static void SkipDictionary(ref Lexer lexer)
+    {
+        var depth = 1;
+        while (depth > 0)
+        {
+            switch (lexer.Next())
+            {
+                case TokenKind.End:
+                    return;
+                case TokenKind.DictStart:
+                    depth++;
+                    break;
+                case TokenKind.DictEnd:
+                    depth--;
+                    break;
+            }
+        }
+    }
+
+    private double Num(int index) => (uint)index < (uint)_count && _operands[index].Kind == OperandKind.Number ? _operands[index].Number : 0;
+
+    private bool HasNumbers(int n)
+    {
+        if (_count < n)
+        {
+            return false;
+        }
+
+        for (var i = _count - n; i < _count; i++)
+        {
+            if (_operands[i].Kind != OperandKind.Number)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private void Execute(ref Lexer lexer, ReadOnlySpan<byte> data, PdfDictionary resources, ref TSink sink, int depth)
+    {
+        var op = lexer.Token;
+        var b = _count - 1;
+        switch (op.Length)
+        {
+            case 1:
+                switch (op[0])
+                {
+                    case (byte)'q':
+                        if (_stack.Count < MaxStateDepth)
+                        {
+                            _stack.Add(_state);
+                        }
+
+                        return;
+                    case (byte)'Q':
+                        if (_stack.Count > 0)
+                        {
+                            _state = _stack[^1];
+                            _stack.RemoveAt(_stack.Count - 1);
+                        }
+
+                        return;
+                    case (byte)'\'':
+                        NextLine();
+                        ShowLast(data, ref sink);
+                        return;
+                    case (byte)'"':
+                        if (_count >= 3)
+                        {
+                            _state.WordSpacing = Num(b - 2);
+                            _state.CharSpacing = Num(b - 1);
+                        }
+
+                        NextLine();
+                        ShowLast(data, ref sink);
+                        return;
+                }
+
+                return;
+            case 2:
+                ExecuteTwo(op[0], op[1], ref lexer, data, resources, ref sink, depth);
+                return;
+        }
+    }
+
+    private void ExecuteTwo(byte c0, byte c1, ref Lexer lexer, ReadOnlySpan<byte> data, PdfDictionary resources, ref TSink sink, int depth)
+    {
+        var b = _count - 1;
+        switch (c0)
+        {
+            case (byte)'T':
+                switch (c1)
+                {
+                    case (byte)'j':
+                        ShowLast(data, ref sink);
+                        return;
+                    case (byte)'J':
+                        ShowArray(data, ref sink);
+                        return;
+                    case (byte)'d':
+                        if (HasNumbers(2))
+                        {
+                            MoveText(Num(b - 1), Num(b));
+                        }
+
+                        return;
+                    case (byte)'D':
+                        if (HasNumbers(2))
+                        {
+                            _state.Leading = -Num(b);
+                            MoveText(Num(b - 1), Num(b));
+                        }
+
+                        return;
+                    case (byte)'m':
+                        if (HasNumbers(6))
+                        {
+                            _tm = new Matrix(Num(b - 5), Num(b - 4), Num(b - 3), Num(b - 2), Num(b - 1), Num(b));
+                            _tlm = _tm;
+                        }
+
+                        return;
+                    case (byte)'*':
+                        NextLine();
+                        return;
+                    case (byte)'f':
+                        if (_count >= 2 && _operands[b - 1].Kind == OperandKind.Name)
+                        {
+                            SetFont(data.Slice(_operands[b - 1].Start, _operands[b - 1].Length), resources);
+                            _state.FontSize = Num(b);
+                        }
+
+                        return;
+                    case (byte)'c':
+                        _state.CharSpacing = Num(b);
+                        return;
+                    case (byte)'w':
+                        _state.WordSpacing = Num(b);
+                        return;
+                    case (byte)'z':
+                        _state.HorizontalScale = Num(b) / 100;
+                        return;
+                    case (byte)'L':
+                        _state.Leading = Num(b);
+                        return;
+                    case (byte)'s':
+                        _state.Rise = Num(b);
+                        return;
+                }
+
+                return;
+            case (byte)'B' when c1 == 'T':
+                _tm = Matrix.Identity;
+                _tlm = Matrix.Identity;
+                return;
+            case (byte)'B' when c1 == 'I':
+                SkipInlineImage(ref lexer, data);
+                return;
+            case (byte)'c' when c1 == 'm':
+                if (HasNumbers(6))
+                {
+                    var m = new Matrix(Num(b - 5), Num(b - 4), Num(b - 3), Num(b - 2), Num(b - 1), Num(b));
+                    _state.Ctm = m.Multiply(_state.Ctm);
+                }
+
+                return;
+            case (byte)'D' when c1 == 'o':
+                if (_count >= 1 && _operands[b].Kind == OperandKind.Name)
+                {
+                    DrawXObject(data.Slice(_operands[b].Start, _operands[b].Length), resources, ref sink, depth);
+                }
+
+                return;
+        }
+    }
+
+    private void SetFont(ReadOnlySpan<byte> name, PdfDictionary resources)
+    {
+        var fontName = _store.Names.InternEscaped(name);
+        if (ReferenceEquals(fontName, _fontName) && ReferenceEquals(resources, _fontResources) && _state.Font is not null)
+        {
+            return;
+        }
+
+        _fontName = fontName;
+        _fontResources = resources;
+        var dict = resources.GetDictionary(PdfName.Font)?.GetDictionary(fontName);
+        _state.Font = dict is null ? PdfFont.Fallback : _fonts.Get(dict);
+    }
+
+    private void MoveText(double tx, double ty)
+    {
+        _tlm = _tlm.Translate(tx, ty);
+        _tm = _tlm;
+    }
+
+    private void NextLine() => MoveText(0, -_state.Leading);
+
+    private void ShowLast(ReadOnlySpan<byte> data, ref TSink sink)
+    {
+        if (_count == 0)
+        {
+            return;
+        }
+
+        var operand = _operands[_count - 1];
+        if (operand.Kind is OperandKind.String or OperandKind.HexString)
+        {
+            ShowString(StringBytes(data, operand), ref sink);
+        }
+    }
+
+    private void ShowArray(ReadOnlySpan<byte> data, ref TSink sink)
+    {
+        var start = -1;
+        for (var i = _count - 1; i >= 0; i--)
+        {
+            if (_operands[i].Kind == OperandKind.ArrayStart)
+            {
+                start = i;
+                break;
+            }
+        }
+
+        if (start < 0)
+        {
+            return;
+        }
+
+        var font = _state.Font ?? PdfFont.Fallback;
+        for (var i = start + 1; i < _count; i++)
+        {
+            var operand = _operands[i];
+            switch (operand.Kind)
+            {
+                case OperandKind.Number:
+                    var adjust = -operand.Number / 1000 * _state.FontSize;
+                    _tm = font.Vertical ? _tm.Translate(0, adjust) : _tm.Translate(adjust * _state.HorizontalScale, 0);
+                    break;
+                case OperandKind.String:
+                case OperandKind.HexString:
+                    ShowString(StringBytes(data, operand), ref sink);
+                    break;
+                case OperandKind.ArrayEnd:
+                    return;
+            }
+        }
+    }
+
+    private ReadOnlySpan<byte> StringBytes(ReadOnlySpan<byte> data, Operand operand)
+    {
+        var raw = data.Slice(operand.Start, operand.Length);
+        if (operand.Kind == OperandKind.String)
+        {
+            if (raw.IndexOfAny((byte)'\\', (byte)'\r') < 0)
+            {
+                return raw;
+            }
+
+            return Lexer.DecodeLiteral(raw);
+        }
+
+        if (_scratch.Length < (raw.Length + 1) / 2)
+        {
+            _scratch = new byte[Math.Max(_scratch.Length * 2, (raw.Length + 1) / 2)];
+        }
+
+        var n = 0;
+        var high = -1;
+        foreach (var c in raw)
+        {
+            var v = Chars.HexValue(c);
+            if (v < 0)
+            {
+                continue;
+            }
+
+            if (high < 0)
+            {
+                high = v;
+            }
+            else
+            {
+                _scratch[n++] = (byte)((high << 4) | v);
+                high = -1;
+            }
+        }
+
+        if (high >= 0)
+        {
+            _scratch[n++] = (byte)(high << 4);
+        }
+
+        return _scratch.AsSpan(0, n);
+    }
+
+    private void ShowString(ReadOnlySpan<byte> bytes, ref TSink sink)
+    {
+        if (bytes.IsEmpty)
+        {
+            return;
+        }
+
+        var font = _state.Font ?? PdfFont.Fallback;
+        var fontSize = _state.FontSize;
+        var hScale = _state.HorizontalScale;
+        var m = _tm.Multiply(_state.Ctm);
+        var size = Math.Abs(fontSize) * font.SizeScale * Math.Sqrt((m.C * m.C) + (m.D * m.D));
+        double dirX, dirY;
+        if (font.Vertical)
+        {
+            var len = Math.Sqrt((m.C * m.C) + (m.D * m.D));
+            (dirX, dirY) = len > 0 ? (-m.C / len, -m.D / len) : (0, -1);
+        }
+        else
+        {
+            var len = Math.Sqrt((m.A * m.A) + (m.B * m.B));
+            (dirX, dirY) = len > 0 ? (m.A / len, m.B / len) : (1, 0);
+            if (fontSize * hScale < 0)
+            {
+                dirX = -dirX;
+                dirY = -dirY;
+            }
+        }
+
+        var rise = _state.Rise;
+        var tx = 0.0;
+        var ty = 0.0;
+        var pos = 0;
+        while (pos < bytes.Length)
+        {
+            var code = font.NextCode(bytes, ref pos, out var length);
+            var spacing = _state.CharSpacing + (length == 1 && code == 32 ? _state.WordSpacing : 0);
+            var x = (m.A * tx) + (m.C * (ty + rise)) + m.E;
+            var y = (m.B * tx) + (m.D * (ty + rise)) + m.F;
+            if (font.Vertical)
+            {
+                ty += spacing - fontSize;
+            }
+            else
+            {
+                tx += ((font.Width(code) * fontSize) + spacing) * hScale;
+            }
+
+            var endX = (m.A * tx) + (m.C * (ty + rise)) + m.E;
+            var endY = (m.B * tx) + (m.D * (ty + rise)) + m.F;
+            sink.Add(new Glyph(font.ToUnicode(code), x, y, endX, endY, size, dirX, dirY, font));
+        }
+
+        _tm = _tm.Translate(tx, ty);
+    }
+
+    private void DrawXObject(ReadOnlySpan<byte> name, PdfDictionary resources, ref TSink sink, int depth)
+    {
+        if (depth >= _maxFormDepth)
+        {
+            return;
+        }
+
+        var xobjectName = _store.Names.InternEscaped(name);
+        if (resources.GetDictionary(PdfName.XObject)?.Get(xobjectName) is not PdfStream form ||
+            !form.Dictionary.IsType(PdfName.Subtype, PdfName.Form) || !_activeForms.Add(form))
+        {
+            return;
+        }
+
+        var savedState = _state;
+        var savedStack = _stack.Count;
+        var savedTm = _tm;
+        var savedTlm = _tlm;
+        var savedOperands = _operands;
+        var savedCount = _count;
+        try
+        {
+            ReadOnlyMemory<byte> content;
+            try
+            {
+                content = StreamDecoder.DecodeToMemory(form, _store);
+            }
+            catch (PdfFormatException)
+            {
+                return;
+            }
+
+            _state.Ctm = Matrix.FromArray(form.Dictionary.GetArray(PdfName.Matrix)).Multiply(_state.Ctm);
+            _operands = new Operand[64];
+            Run(content.Span, form.Dictionary.GetDictionary(PdfName.Resources) ?? resources, ref sink, depth + 1);
+        }
+        finally
+        {
+            _activeForms.Remove(form);
+            _state = savedState;
+            if (_stack.Count > savedStack)
+            {
+                _stack.RemoveRange(savedStack, _stack.Count - savedStack);
+            }
+
+            _tm = savedTm;
+            _tlm = savedTlm;
+            _operands = savedOperands;
+            _count = savedCount;
+            _fontName = null;
+        }
+    }
+
+    private static void SkipInlineImage(ref Lexer lexer, ReadOnlySpan<byte> data)
+    {
+        while (true)
+        {
+            var kind = lexer.Next();
+            if (kind == TokenKind.End)
+            {
+                return;
+            }
+
+            if (kind == TokenKind.Keyword && lexer.Token.SequenceEqual("ID"u8))
+            {
+                break;
+            }
+        }
+
+        var pos = lexer.Position + 1;
+        while (pos < data.Length)
+        {
+            var at = data[pos..].IndexOf("EI"u8);
+            if (at < 0)
+            {
+                lexer.Position = data.Length;
+                return;
+            }
+
+            pos += at;
+            var before = data[pos - 1];
+            var afterOk = pos + 2 >= data.Length || Chars.IsWhitespace(data[pos + 2]);
+            if (Chars.IsWhitespace(before) && afterOk && LooksLikeOperators(data[(pos + 2)..]))
+            {
+                lexer.Position = pos + 2;
+                return;
+            }
+
+            pos += 2;
+        }
+
+        lexer.Position = data.Length;
+    }
+
+    private static bool LooksLikeOperators(ReadOnlySpan<byte> rest)
+    {
+        var n = Math.Min(rest.Length, 32);
+        for (var i = 0; i < n; i++)
+        {
+            var c = rest[i];
+            if (c > 0x7E || (c < 0x20 && !Chars.IsWhitespace(c)))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private readonly record struct Operand(OperandKind Kind, double Number, int Start, int Length);
+
+    private struct State
+    {
+        public Matrix Ctm;
+        public PdfFont? Font;
+        public double FontSize;
+        public double CharSpacing;
+        public double WordSpacing;
+        public double HorizontalScale;
+        public double Leading;
+        public double Rise;
+
+        public static State Initial => new() { Ctm = Matrix.Identity, HorizontalScale = 1, FontSize = 1 };
+    }
+}

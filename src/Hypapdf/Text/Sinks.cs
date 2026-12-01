@@ -1,0 +1,154 @@
+using System.Text;
+
+namespace Hypapdf.Text;
+
+/// <summary>Builds plain text from glyphs in content order, inserting spaces and line feeds from their positions.</summary>
+internal struct TextSink : IGlyphSink
+{
+    private const int Recent = 256;
+
+    private readonly StringBuilder _text;
+    private readonly double _wordGap;
+    private readonly double _lineGap;
+    private readonly RecentGlyph[]? _recent;
+    private int _recentCount;
+    private int _duplicateOf;
+    private bool _hasPrevious;
+    private double _endX;
+    private double _endY;
+    private double _size;
+
+    public TextSink(int capacity, PdfTextOptions options)
+    {
+        _text = new StringBuilder(Math.Clamp(capacity, 16, 1 << 20));
+        _wordGap = options.WordGapRatio;
+        _lineGap = options.LineGapRatio;
+        _recent = options.RemoveDuplicateGlyphs ? new RecentGlyph[Recent] : null;
+        _duplicateOf = -1;
+    }
+
+    public void Add(in Glyph glyph)
+    {
+        var text = glyph.Text;
+        if (_hasPrevious)
+        {
+            var size = Math.Max(glyph.Size, _size);
+            var dx = glyph.X - _endX;
+            var dy = glyph.Y - _endY;
+            var along = (dx * glyph.DirectionX) + (dy * glyph.DirectionY);
+            var across = (dy * glyph.DirectionX) - (dx * glyph.DirectionY);
+            if (_recent is not null && text.Length > 0 && IsDuplicate(glyph, along, across, size))
+            {
+                _endX = glyph.EndX;
+                _endY = glyph.EndY;
+                return;
+            }
+
+            if (Math.Abs(across) > _lineGap * size)
+            {
+                NewLine();
+            }
+            else if ((along > _wordGap * size || along < -size) && text.Length > 0)
+            {
+                Space(text);
+            }
+        }
+
+        if (text.Length > 0)
+        {
+            _text.Append(text);
+            if (_recent is not null)
+            {
+                _recent[_recentCount++ % Recent] = new RecentGlyph(text, glyph.X, glyph.Y);
+            }
+        }
+
+        _hasPrevious = true;
+        _endX = glyph.EndX;
+        _endY = glyph.EndY;
+        _size = glyph.Size;
+    }
+
+    public override readonly string ToString() => _text.ToString();
+
+    /// <summary>
+    /// A glyph drawn again at (almost) the position of a recent one with the same text, as done to fake bold. The search
+    /// starts only when the pen jumps back or off the line, then follows the earlier run glyph by glyph.
+    /// </summary>
+    private bool IsDuplicate(in Glyph glyph, double along, double across, double size)
+    {
+        var tolerance = size * 0.15;
+        var recent = _recent!;
+        if (_duplicateOf >= 0 && _duplicateOf < _recentCount && _recentCount - _duplicateOf <= Recent)
+        {
+            ref var candidate = ref recent[_duplicateOf % Recent];
+            if (Matches(candidate, glyph, tolerance))
+            {
+                _duplicateOf++;
+                return true;
+            }
+        }
+
+        _duplicateOf = -1;
+        if (along >= -tolerance && Math.Abs(across) <= tolerance)
+        {
+            return false;
+        }
+
+        var oldest = Math.Max(0, _recentCount - Recent);
+        for (var i = _recentCount - 1; i >= oldest; i--)
+        {
+            if (Matches(recent[i % Recent], glyph, tolerance))
+            {
+                _duplicateOf = i + 1;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool Matches(in RecentGlyph candidate, in Glyph glyph, double tolerance) =>
+        ReferenceEquals(candidate.Text, glyph.Text) && Math.Abs(candidate.X - glyph.X) <= tolerance && Math.Abs(candidate.Y - glyph.Y) <= tolerance;
+
+    private readonly void NewLine()
+    {
+        var n = _text.Length;
+        while (n > 0 && _text[n - 1] == ' ')
+        {
+            n--;
+        }
+
+        _text.Length = n;
+        if (n > 0 && _text[n - 1] != '\n')
+        {
+            _text.Append('\n');
+        }
+    }
+
+    private readonly void Space(string next)
+    {
+        var n = _text.Length;
+        if (n == 0 || char.IsWhiteSpace(_text[n - 1]) || char.IsWhiteSpace(next[0]))
+        {
+            return;
+        }
+
+        _text.Append(' ');
+    }
+
+    private readonly record struct RecentGlyph(string Text, double X, double Y);
+}
+
+/// <summary>Collects every glyph as a <see cref="PdfLetter"/>.</summary>
+internal struct LetterSink : IGlyphSink
+{
+    private List<PdfLetter>? _letters;
+
+    public readonly IReadOnlyList<PdfLetter> Letters => (IReadOnlyList<PdfLetter>?)_letters ?? [];
+
+    public void Add(in Glyph glyph)
+    {
+        (_letters ??= []).Add(new PdfLetter(glyph.Text, glyph.X, glyph.Y, glyph.EndX, glyph.EndY, glyph.Size, glyph.Font.Name));
+    }
+}

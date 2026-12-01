@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>$(HypapdfTargetFrameworks)</TargetFrameworks>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsTrimmable>true</IsTrimmable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <Description>Fast, dependency-free PDF reader for .NET: document structure, metadata, streams and text extraction, with safe limits for untrusted input and thread-safe parallel page reading.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\glyphlist.txt" LogicalName="Hypapdf.glyphlist.txt" />
+    <EmbeddedResource Include="Resources\zapfdingbats.txt" LogicalName="Hypapdf.zapfdingbats.txt" />
+    <InternalsVisibleTo Include="Hypapdf.Tests" />
+  </ItemGroup>
+
+</Project>
