@@ -61,6 +61,12 @@ internal sealed partial class PdfFont
 
     public double SpaceWidth { get; private set; }
 
+    /// <summary>The height above the baseline, as a fraction of the font size (from the font descriptor, or 0.8).</summary>
+    public double Ascent { get; private set; } = 0.8;
+
+    /// <summary>The depth below the baseline as a negative fraction of the font size (from the font descriptor, or -0.2).</summary>
+    public double Descent { get; private set; } = -0.2;
+
     /// <summary>The advance of each code of a simple font, in text space units.</summary>
     public double[] SimpleWidths => _simpleWidths;
 

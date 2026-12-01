@@ -29,6 +29,9 @@ First version.
   embedded and predefined CMaps (Identity, UCS-2/UTF-16, Shift JIS, EUC, GBK, Big Five, UHC), embedded TrueType
   cmap and post tables, vertical writing. Form XObjects, annotation appearances (`PdfTextOptions.IncludeAnnotations`),
   duplicate glyphs from fake bold and Latin ligatures are handled.
+- Layout: `PdfPage.GetWords` (words with bounding boxes, font, size and rotation), `PdfPage.GetTextBlocks`
+  (`PdfTextBlock` and `PdfTextLine` in reading order) and `PdfTextOptions.Layout = PdfTextLayout.ReadingOrder` for
+  multi-column text. Font ascent and descent come from the font descriptor.
 - Limits for untrusted input: `PdfReadOptions.MaxDecodedStreamBytes`, `MaxObjects` and `MaxFormDepth`; errors are
   reported as `PdfFormatException` and `PdfEncryptedException`.
 - Benchmarks against PdfPig, PDFium (PDFiumCore and Docnet.Core), iText, MuPDF.NET and PDFsharp on macOS and in a

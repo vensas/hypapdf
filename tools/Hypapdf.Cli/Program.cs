@@ -12,7 +12,7 @@ switch (args[0])
     case "text":
     {
         using var pdf = PdfDocument.Open(args[1]);
-        Console.Write(pdf.ExtractText());
+        Console.Write(pdf.ExtractText(new PdfTextOptions { Layout = args.Contains("--layout") ? PdfTextLayout.ReadingOrder : PdfTextLayout.ContentOrder }));
         return 0;
     }
 
@@ -116,6 +116,14 @@ switch (args[0])
             var text = sw.Elapsed.TotalMilliseconds;
             var a2 = GC.GetAllocatedBytesForCurrentThread();
             Console.WriteLine($"open {open:F1} pages {pages - open:F1} decode {decode - pages:F1} ({content / 1048576.0:F1} MiB) text {text - decode:F1} ms ({chars} chars) alloc open+decode {(a1 - a0) / 1048576.0:F1} MiB text {(a2 - a1) / 1048576.0:F1} MiB, gen0 {GC.CollectionCount(0)}");
+            sw.Restart();
+            long layoutChars = 0;
+            foreach (var page in pdf.Pages)
+            {
+                layoutChars += page.ExtractText(new PdfTextOptions { Layout = PdfTextLayout.ReadingOrder }).Length;
+            }
+
+            Console.WriteLine($"  reading order {sw.Elapsed.TotalMilliseconds:F1} ms ({layoutChars} chars)");
         }
 
         return 0;
@@ -219,6 +227,7 @@ switch (args[0])
                 {
                     page.ExtractText();
                     _ = page.GetLetters().Count;
+                    _ = page.GetTextBlocks().Count;
                 }
             }
             catch (PdfException)

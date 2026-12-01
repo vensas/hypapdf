@@ -80,6 +80,11 @@ public sealed class PdfPage
     public string ExtractText(PdfTextOptions? options = null)
     {
         options ??= PdfTextOptions.Default;
+        if (options.Layout == PdfTextLayout.ReadingOrder)
+        {
+            return string.Join("\n\n", GetTextBlocks(options).Select(b => b.Text));
+        }
+
         using var data = ContentData();
         var sink = new TextSink(data.Memory.Length / 3, options);
         var interpreter = new ContentInterpreter<TextSink>(_document);
@@ -91,6 +96,33 @@ public sealed class PdfPage
 
         return sink.Finish();
     }
+
+    /// <summary>
+    /// The words of the page in content order, with their bounding boxes. A word ends at whitespace, at a gap of more
+    /// than <see cref="PdfTextOptions.WordGapRatio"/> of the font size, or where the text moves to another line.
+    /// </summary>
+    /// <exception cref="PdfFormatException">A content stream cannot be decoded.</exception>
+    public IReadOnlyList<PdfWord> GetWords(PdfTextOptions? options = null)
+    {
+        options ??= PdfTextOptions.Default;
+        using var data = ContentData();
+        var sink = new WordSink(options);
+        var interpreter = new ContentInterpreter<WordSink>(_document);
+        interpreter.Run(data.Memory, Resources, ref sink);
+        if (options.IncludeAnnotations)
+        {
+            RunAnnotations(interpreter, ref sink);
+        }
+
+        return sink.Finish();
+    }
+
+    /// <summary>
+    /// The text of the page as blocks of lines in reading order: words are grouped into lines by baseline, lines are
+    /// split at column gaps and grouped into blocks, and the blocks are ordered column by column, top to bottom.
+    /// </summary>
+    /// <exception cref="PdfFormatException">A content stream cannot be decoded.</exception>
+    public IReadOnlyList<PdfTextBlock> GetTextBlocks(PdfTextOptions? options = null) => LayoutEngine.Build([.. GetWords(options)]);
 
     /// <summary>Every glyph drawn on the page, in content order, with its position in user space.</summary>
     /// <exception cref="PdfFormatException">A content stream cannot be decoded.</exception>

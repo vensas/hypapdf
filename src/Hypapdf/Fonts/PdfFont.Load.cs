@@ -16,6 +16,8 @@ internal sealed partial class PdfFont
         Composite = composite;
         var toUnicode = dict.Get(PdfName.ToUnicode);
         _toUnicode = LoadCMap(toUnicode, store);
+        var descendantFont = composite ? dict.GetArray(PdfName.DescendantFonts)?.Get(0) as PdfDictionary : null;
+        LoadVerticalMetrics((descendantFont ?? dict).GetDictionary(PdfName.FontDescriptor));
         _identityToUnicode = toUnicode is PdfName { Value: "Identity-H" or "Identity-V" or "Identity" };
         SizeScale = 1;
         if (!composite)
@@ -111,6 +113,26 @@ internal sealed partial class PdfFont
         catch (PdfFormatException)
         {
             glyphUnicode = null;
+        }
+    }
+
+    private void LoadVerticalMetrics(PdfDictionary? descriptor)
+    {
+        if (descriptor is null)
+        {
+            return;
+        }
+
+        var ascent = descriptor.GetNumber("Ascent", 0) / 1000;
+        var descent = descriptor.GetNumber("Descent", 0) / 1000;
+        if (ascent is > 0.4 and < 1.5)
+        {
+            Ascent = ascent;
+        }
+
+        if (descent is < 0 and > -0.6)
+        {
+            Descent = descent;
         }
     }
 

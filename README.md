@@ -44,6 +44,13 @@ foreach (var page in pdf.Pages)
 // All pages at once, on every processor; pages are separated by form feeds.
 string all = pdf.ExtractText(new PdfTextOptions { MaxDegreeOfParallelism = 0 });
 
+// Reading order for multi-column pages: blocks (paragraphs, columns, cells) column by column.
+string ordered = pdf.Pages[0].ExtractText(new PdfTextOptions { Layout = PdfTextLayout.ReadingOrder });
+foreach (var block in pdf.Pages[0].GetTextBlocks())
+{
+    Console.WriteLine($"{block.Bounds}: {block.Text}");          // block.Lines[i].Words[j].Bounds, FontName, ...
+}
+
 // Glyphs with their positions in user space (points, origin bottom left).
 foreach (var letter in pdf.Pages[0].GetLetters())
 {
@@ -63,6 +70,7 @@ password). In ASP.NET Core, read an upload with `await PdfDocument.OpenAsync(req
 | Encryption | Standard security handler: RC4 40–128 bit, AES-128, AES-256 (revisions 2–6), crypt filters, user and owner passwords, permissions |
 | Pages | Page tree with inherited resources, media box, crop box and rotation; decoded content streams |
 | Metadata | Document information (title, author, subject, keywords, creator, producer, dates), XMP, version |
+| Layout | Words, lines and blocks with bounding boxes, font and rotation; reading order across columns (recursive XY cut on blocks), text in other directions laid out in its own frame |
 | Text | Content order with spaces and line breaks from glyph positions; simple fonts (standard encodings, Differences, Adobe Glyph List, built-in Type 1 encodings, Type 3), composite fonts (ToUnicode, embedded and predefined CMaps including Shift JIS, EUC, GBK, Big Five and UHC, embedded TrueType cmap and post tables), vertical writing, Form XObjects, annotation appearances such as filled-in form fields, fake-bold duplicates removed, Latin ligatures expanded |
 | Object model | Dictionaries, arrays, streams, names, strings (PDFDocEncoding, UTF-16, UTF-8), numbers, references; `GetObject`, `Resolve`, `Catalog`, `Trailer` |
 
@@ -75,10 +83,11 @@ password). In ASP.NET Core, read an upload with `await PdfDocument.OpenAsync(req
 | `ExtractText(PdfTextOptions?)` | Text of all pages, separated by `\f`. |
 | `Catalog`, `Trailer`, `GetObject(int)`, `Resolve(PdfObject)` | The object model. |
 | `PdfPage.ExtractText(PdfTextOptions?)`, `GetLetters()` | Text of one page, or every glyph with its position, size and font. |
+| `PdfPage.GetWords(PdfTextOptions?)`, `GetTextBlocks(PdfTextOptions?)` | Words with bounding boxes in content order; blocks of lines of words in reading order. |
 | `PdfPage.MediaBox`, `CropBox`, `Rotation`, `Width`, `Height`, `Resources`, `Dictionary`, `GetContentData()` | Page properties. |
 | `PdfStream.GetData()`, `GetRawData()` | Decoded and raw stream bytes. |
 
-`PdfTextOptions`: `MaxDegreeOfParallelism` (1; 0 = all processors), `IncludeAnnotations` (true), `WordGapRatio`
+`PdfTextOptions`: `Layout` (`ContentOrder`, the fastest, or `ReadingOrder`), `MaxDegreeOfParallelism` (1; 0 = all processors), `IncludeAnnotations` (true), `WordGapRatio`
 (0.15 of the font size), `LineGapRatio` (0.5), `RemoveDuplicateGlyphs` (true).
 
 `PdfReadOptions`: `Password`, `MaxDecodedStreamBytes` (256 MiB), `MaxObjects` (16 million), `MaxFormDepth` (32).
@@ -165,7 +174,9 @@ produces garbage (custom encodings without ToUnicode), dot leaders, or annotatio
 
 ## Limitations
 
-- No reading-order analysis for multi-column layouts: text comes in the order the page draws it.
+- Reading order is geometric (columns and bands of blocks); it does not use the tagged-PDF structure tree, and forms
+  and complex tables may still come out in an order a person would not choose. It costs about twice the time of
+  content order.
 - Composite fonts that have neither a ToUnicode map nor an embedded TrueType cmap only map the ASCII range of the
   Adobe CJK collections; full CID-to-Unicode tables are not included.
 - Right-to-left text is returned in visual (drawing) order.

@@ -28,6 +28,9 @@ public sealed class PdfTextOptions
     /// </summary>
     public bool IncludeAnnotations { get; init; } = true;
 
+    /// <summary>The order of the text: <see cref="PdfTextLayout.ContentOrder"/> (the default) or <see cref="PdfTextLayout.ReadingOrder"/>.</summary>
+    public PdfTextLayout Layout { get; init; } = PdfTextLayout.ContentOrder;
+
     internal static PdfTextOptions Default { get; } = new();
 }
 
