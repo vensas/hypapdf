@@ -102,11 +102,11 @@ Apple M1 Max (10 cores), 64 GB, macOS 26; .NET 10 (SDK 11.0.100). Libraries: Hyp
 
 | Library | Extract text | Allocated | Peak RSS | Open + page count |
 | --- | ---: | ---: | ---: | ---: |
-| **Hypapdf** | **280 ms** | 76 MiB | 131 MiB | **22 ms** |
-| **Hypapdf**, pages in parallel | **121 ms** | 87 MiB | 168 MiB | |
-| PdfPig | 2,045 ms (7.3× slower) | 2,456 MiB | 230 MiB | 144 ms |
-| Docnet (PDFium) | 3,217 ms (11.5× slower) | 16 MiB managed | 170 MiB | 35 ms |
-| PDFsharp | — | | | 1,110 ms |
+| **Hypapdf** | **279 ms** | 76 MiB | 132 MiB | **22 ms** |
+| **Hypapdf**, pages in parallel | **116 ms** | 88 MiB | 171 MiB | |
+| PdfPig | 2,016 ms (7.2× slower) | 2,456 MiB | 230 MiB | 104 ms |
+| Docnet (PDFium) | 3,194 ms (11.4× slower) | 16 MiB managed | 170 MiB | 40 ms |
+| PDFsharp | — | | | 1,117 ms |
 
 All three text extractors return the same amount of text (3.24 million non-whitespace characters, within 0.1%).
 
@@ -115,7 +115,8 @@ All three text extractors return the same amount of text (3.24 million non-white
 Docnet from 682 in 2,213 ms; PdfPig could not be measured, because files such as `issue19800.pdf` kill the process with a stack
 overflow, which .NET cannot catch.
 
-Reproduce with `cd benchmarks && ./fetch-corpus.sh && ./run.sh`.
+Reproduce with `cd benchmarks && ./fetch-corpus.sh && ./run.sh`; the raw output is in
+`benchmarks/results/`. iText (AGPL) and commercial libraries are not included.
 
 ### Why it is fast
 
