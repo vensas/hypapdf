@@ -166,6 +166,94 @@ public class ImageTests
     }
 
     [Fact]
+    public void LargeImageToPngAllocatesLittleMoreThanItsSamples()
+    {
+        const int w = 1500, h = 1000;
+        var samples = new byte[w * h * 3];
+        for (var i = 0; i < samples.Length; i++)
+        {
+            samples[i] = (byte)((i / 3 % w) ^ (i / (w * 3)));
+        }
+
+        var image = SingleImage($"/Width {w} /Height {h} /ColorSpace /DeviceRGB /BitsPerComponent 8", samples, deflate: true);
+        _ = image.ToPng();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var png = image.ToPng()!;
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(allocated <= samples.Length * 1.5, $"allocated {allocated} bytes for {samples.Length} bytes of samples");
+        var decoded = ReadPng(png);
+        Assert.Equal((w, h, 8, 2), (decoded.Width, decoded.Height, decoded.Depth, decoded.ColorType));
+        for (var y = 0; y < h; y += 97)
+        {
+            Assert.Equal(samples.AsSpan(y * w * 3, w * 3).ToArray(), decoded.Rows[y]);
+        }
+    }
+
+    [Fact]
+    public void LargePredictedImageToPngAllocatesLittleMoreThanItsSamples()
+    {
+        const int w = 1200, h = 900;
+        var samples = new byte[w * h * 3];
+        for (var i = 0; i < samples.Length; i++)
+        {
+            samples[i] = (byte)((i / 3 % w) + (i / (w * 3) * 3));
+        }
+
+        var predicted = TestPdf.Deflate(FilterTests.PngPredict(samples, w * 3, 3));
+        var image = SingleImage($"/Width {w} /Height {h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /DecodeParms << /Predictor 15 /Colors 3 /Columns {w} >>", predicted, deflate: false, filter: "/Filter /FlateDecode");
+        _ = image.ToPng();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var png = image.ToPng()!;
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(allocated <= samples.Length * 1.5, $"allocated {allocated} bytes for {samples.Length} bytes of samples");
+        var decoded = ReadPng(png);
+        for (var y = 0; y < h; y += 89)
+        {
+            Assert.Equal(samples.AsSpan(y * w * 3, w * 3).ToArray(), decoded.Rows[y]);
+        }
+    }
+
+    [Fact]
+    public void ShortInvertedAndOddWidthSamples()
+    {
+        var gray = SingleImage("/Width 3 /Height 3 /ColorSpace /DeviceGray /BitsPerComponent 8 /Decode [1 0]", [0, 10, 20, 30], deflate: true);
+        Assert.Equal(
+            [[255, 245, 235], [225, 255, 255], [255, 255, 255]],
+            ReadPng(gray.ToPng()!).Rows);
+
+        var rgb4 = SingleImage("/Width 3 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 4", [0xF0, 0x0F, 0x00, 0xFF, 0x80], deflate: false);
+        Assert.Equal(
+            [[255, 0, 0, 255, 0, 0, 255, 255, 136], [0, 0, 0, 0, 0, 0, 0, 0, 0]],
+            ReadPng(rgb4.ToPng()!).Rows);
+
+        var cmyk = SingleImage("/Width 2 /Height 2 /ColorSpace /DeviceCMYK /BitsPerComponent 8", [0, 0, 0, 0, 255, 0, 0, 128, 0, 0, 255], deflate: true);
+        Assert.Equal(
+            [[255, 255, 255, 0, 127, 127], [255, 255, 0, 255, 255, 255]],
+            ReadPng(cmyk.ToPng()!).Rows);
+    }
+
+    [Fact]
+    public void OversizedImageIsRejectedBeforeDecoding()
+    {
+        var image = SingleImage("/Width 20000 /Height 20000 /ColorSpace /DeviceGray /BitsPerComponent 8", TestPdf.Deflate(new byte[4 * 1024 * 1024]), deflate: false, filter: "/Filter /FlateDecode");
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Null(image.ToPng());
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 1024 * 1024);
+        Assert.Null(SingleImage("/Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 3", [0], deflate: false).ToPng());
+    }
+
+    private static PdfImage SingleImage(string dict, byte[] data, bool deflate, string filter = "")
+    {
+        var pdf = TestPdf.WithPages("q 10 0 0 10 0 0 cm /Im Do Q");
+        pdf.Add(2, "<< /Type /Pages /Kids [10 0 R] /Count 1 /Resources << /XObject << /Im 30 0 R >> >> >>");
+        pdf.AddStream(30, $"/Type /XObject /Subtype /Image {dict} {filter}", data, deflate);
+        var doc = PdfDocument.Open(pdf.Build());
+        return Assert.Single(doc.Pages[0].GetImages());
+    }
+
+    [Fact]
     public void PagesWithoutImages()
     {
         using var doc = PdfDocument.Open(TestPdf.WithPages("BT /F1 12 Tf (x) Tj ET /Missing Do").Build());

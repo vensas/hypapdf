@@ -103,12 +103,12 @@ public sealed class PdfImage
     /// <exception cref="PdfFormatException">The data cannot be decoded or is too large.</exception>
     public byte[]? ToPng()
     {
-        if (Format != PdfImageFormat.Raw || Width <= 0 || Height <= 0)
+        if (Format != PdfImageFormat.Raw || !PngWriter.CanEncode(this, _colorSpace, _resources))
         {
             return null;
         }
 
-        var samples = Stream.GetData();
+        var samples = Filters.StreamDecoder.DecodeToMemory(Stream, Stream.Store, sizeHint: PngWriter.SampleBytes(this));
         return PngWriter.Encode(this, samples, _colorSpace, _resources);
     }
 

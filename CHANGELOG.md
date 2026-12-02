@@ -2,6 +2,19 @@
 
 All notable changes to Hypapdf are recorded here.
 
+## 0.3.1 (unreleased)
+
+### Changed
+
+- `PdfImage.ToPng` is about three times faster on large images and allocates 1.05 times the image's sample size instead
+  of 3.1 times: the five 5950x8420 RGB images of a Mustang test file convert in 0.9 to 1.1 s instead of 3.2 s (medians
+  of two series of three runs, Apple M1 Max, .NET 10). Raw images are decoded into one array of the size their
+  dictionary gives, PNG predictors are undone in place and faster, and rows are written to the PNG without copying them.
+  The PNG output is unchanged.
+- `ToPng` returns null before decoding when it cannot convert an image (over 64 megapixels, an unsupported colour
+  space or bit depth); before, it decoded the image first.
+- Flate streams whose output fits the buffer exactly no longer double the buffer before finishing.
+
 ## 0.3.0 (2026-12-02)
 
 ### Added
