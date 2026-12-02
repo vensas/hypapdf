@@ -107,4 +107,126 @@ public class EmbeddedFileTests
         var file = Assert.Single(doc.EmbeddedFiles);
         Assert.Throws<PdfEncryptedException>(() => file.GetData());
     }
+
+    [Theory]
+    [InlineData("attachments.pdf")]
+    [InlineData("encrypted-attachments.pdf")]
+    public async Task FindsTheInvoiceDeclaredInXmp(string file)
+    {
+        using var pdf = await PdfDocument.OpenAsync(Path(file));
+        var invoice = pdf.ElectronicInvoice!;
+        Assert.Equal(PdfInvoiceStandard.FacturX, invoice.Standard);
+        Assert.True(invoice.IsDeclaredInMetadata);
+        Assert.Equal("factur-x.xml", invoice.DocumentFileName);
+        Assert.Equal("INVOICE", invoice.DocumentType);
+        Assert.Equal("1.0", invoice.Version);
+        Assert.Equal("EN 16931", invoice.ConformanceLevel);
+        Assert.Same(pdf.GetEmbeddedFile("factur-x.xml"), invoice.File);
+        Assert.Contains("RE-2026-0042", Encoding.UTF8.GetString(invoice.File!.GetData()), StringComparison.Ordinal);
+        Assert.Equal("FacturX EN 16931 factur-x.xml", invoice.ToString());
+    }
+
+    [Fact]
+    public async Task DocumentsWithoutInvoiceHaveNone()
+    {
+        using var pdf = await PdfDocument.OpenAsync(Path("basic.pdf"));
+        Assert.Null(pdf.ElectronicInvoice);
+    }
+
+    [Fact]
+    public void Zugferd1DeclaredInAttributes()
+    {
+        var xmp = """
+            <?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
+            <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            <rdf:Description rdf:about="" xmlns:zf="urn:ferd:pdfa:CrossIndustryDocument:invoice:1p0#"
+              zf:DocumentType="INVOICE" zf:DocumentFileName="ZUGFeRD-invoice.xml" zf:Version="1.0" zf:ConformanceLevel="COMFORT"/>
+            <rdf:Description rdf:about="" xmlns:fx="urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#">
+              <fx:DocumentFileName>ignored.xml</fx:DocumentFileName>
+            </rdf:Description>
+            </rdf:RDF></x:xmpmeta><?xpacket end="w"?>
+            """;
+        using var doc = PdfDocument.Open(WithInvoice(xmp, "ZUGFeRD-invoice.xml"));
+        var invoice = doc.ElectronicInvoice!;
+        Assert.Equal(PdfInvoiceStandard.Zugferd1, invoice.Standard);
+        Assert.Equal("ZUGFeRD-invoice.xml", invoice.DocumentFileName);
+        Assert.Equal("COMFORT", invoice.ConformanceLevel);
+        Assert.Equal("ZUGFeRD-invoice.xml", invoice.File!.FileName);
+    }
+
+    [Fact]
+    public void XRechnungWithNestedAndEmptyProperties()
+    {
+        var xmp = """
+            <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            <rdf:Description rdf:about="" xmlns:zf="urn:zugferd:pdfa:CrossIndustryDocument:invoice:2p0#">
+              <zf:Other><rdf:Seq><rdf:li>x</rdf:li></rdf:Seq></zf:Other>
+              <zf:DocumentType/>
+              <zf:Version>  </zf:Version>
+              <zf:DocumentFileName>xrechnung.xml</zf:DocumentFileName><zf:ConformanceLevel>XRECHNUNG</zf:ConformanceLevel>
+            </rdf:Description></rdf:RDF></x:xmpmeta>
+            """;
+        using var doc = PdfDocument.Open(WithInvoice(xmp, "xrechnung.xml"));
+        var invoice = doc.ElectronicInvoice!;
+        Assert.Equal(PdfInvoiceStandard.Zugferd20, invoice.Standard);
+        Assert.Equal("xrechnung.xml", invoice.DocumentFileName);
+        Assert.Equal("XRECHNUNG", invoice.ConformanceLevel);
+        Assert.Null(invoice.DocumentType);
+        Assert.Null(invoice.Version);
+        Assert.NotNull(invoice.File);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("<!DOCTYPE x [<!ENTITY a \"aaaa\">]><x:xmpmeta xmlns:x=\"adobe:ns:meta/\">&a;</x:xmpmeta>")]
+    [InlineData("<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><unclosed>")]
+    [InlineData("not xml at all")]
+    public void FallsBackToTheUsualFileName(string? xmp)
+    {
+        using var doc = PdfDocument.Open(WithInvoice(xmp, "zugferd-invoice.xml"));
+        var invoice = doc.ElectronicInvoice!;
+        Assert.Equal(PdfInvoiceStandard.Unknown, invoice.Standard);
+        Assert.False(invoice.IsDeclaredInMetadata);
+        Assert.Null(invoice.DocumentFileName);
+        Assert.Equal("zugferd-invoice.xml", invoice.File!.FileName);
+        Assert.Equal("Unknown zugferd-invoice.xml", invoice.ToString());
+    }
+
+    [Fact]
+    public void DeclaredFileThatIsMissing()
+    {
+        var xmp = """<x:xmpmeta xmlns:x="adobe:ns:meta/" xmlns:fx="urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#"><fx:DocumentFileName>factur-x.xml</fx:DocumentFileName></x:xmpmeta>""";
+        using var doc = PdfDocument.Open(WithInvoice(xmp, "other.xml"));
+        var invoice = doc.ElectronicInvoice!;
+        Assert.Equal(PdfInvoiceStandard.FacturX, invoice.Standard);
+        Assert.Null(invoice.File);
+        Assert.Equal("FacturX factur-x.xml", invoice.ToString());
+
+        using var empty = PdfDocument.Open(WithInvoice(null, "other.xml"));
+        Assert.Null(empty.ElectronicInvoice);
+    }
+
+    [Fact]
+    public void BrokenMetadataStreamIsIgnored()
+    {
+        var pdf = TestPdf.WithPages("x");
+        pdf.Add(1, "<< /Type /Catalog /Pages 2 0 R /Metadata 30 0 R >>");
+        pdf.AddStream(30, "/Type /Metadata /Filter /FlateDecode", [1, 2, 3, 4, 5]);
+        using var doc = PdfDocument.Open(pdf.Build());
+        Assert.Null(doc.ElectronicInvoice);
+    }
+
+    private static byte[] WithInvoice(string? xmp, string fileName)
+    {
+        var pdf = TestPdf.WithPages("x");
+        pdf.Add(1, $"<< /Type /Catalog /Pages 2 0 R {(xmp is null ? "" : "/Metadata 30 0 R")} /Names << /EmbeddedFiles << /Names [({fileName}) 31 0 R] >> >> >>");
+        if (xmp is not null)
+        {
+            pdf.AddStream(30, "/Type /Metadata /Subtype /XML", Encoding.UTF8.GetBytes(xmp));
+        }
+
+        pdf.Add(31, $"<< /Type /Filespec /F ({fileName}) /EF << /F 32 0 R >> >>");
+        pdf.AddStream(32, "/Type /EmbeddedFile", TestPdf.Ascii("<Invoice/>"));
+        return pdf.Build();
+    }
 }

@@ -191,12 +191,50 @@ INVOICE_XML = b"""<?xml version="1.0" encoding="UTF-8"?>
 </rsm:CrossIndustryInvoice>
 """
 
+FACTURX_XMP = """<?xpacket begin="\ufeff" id="W5M0MpCehiHzreSzNTczkc9d"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" pdfaid:part="3" pdfaid:conformance="B"/>
+  <rdf:Description rdf:about=""
+    xmlns:pdfaExtension="http://www.aiim.org/pdfa/ns/extension/"
+    xmlns:pdfaSchema="http://www.aiim.org/pdfa/ns/schema#"
+    xmlns:pdfaProperty="http://www.aiim.org/pdfa/ns/property#">
+   <pdfaExtension:schemas>
+    <rdf:Bag>
+     <rdf:li rdf:parseType="Resource">
+      <pdfaSchema:schema>Factur-X PDFA Extension Schema</pdfaSchema:schema>
+      <pdfaSchema:namespaceURI>urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#</pdfaSchema:namespaceURI>
+      <pdfaSchema:prefix>fx</pdfaSchema:prefix>
+      <pdfaSchema:property>
+       <rdf:Seq>
+        <rdf:li rdf:parseType="Resource">
+         <pdfaProperty:name>DocumentFileName</pdfaProperty:name>
+         <pdfaProperty:valueType>Text</pdfaProperty:valueType>
+         <pdfaProperty:category>external</pdfaProperty:category>
+         <pdfaProperty:description>The name of the embedded XML document</pdfaProperty:description>
+        </rdf:li>
+       </rdf:Seq>
+      </pdfaSchema:property>
+     </rdf:li>
+    </rdf:Bag>
+   </pdfaExtension:schemas>
+  </rdf:Description>
+  <rdf:Description rdf:about="" xmlns:fx="urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#">
+   <fx:DocumentType>INVOICE</fx:DocumentType>
+   <fx:DocumentFileName>factur-x.xml</fx:DocumentFileName>
+   <fx:Version>1.0</fx:Version>
+   <fx:ConformanceLevel>EN 16931</fx:ConformanceLevel>
+  </rdf:Description>
+ </rdf:RDF>
+</x:xmpmeta>
+<?xpacket end="w"?>""".encode("utf-8")
+
 
 def attachments():
     """An invoice with a ZUGFeRD/Factur-X XML attachment (associated with the catalog, as PDF/A-3 requires) and a plain one."""
     from datetime import datetime, timezone
 
-    from pypdf.generic import ArrayObject, NameObject, NumberObject, TextStringObject
+    from pypdf.generic import ArrayObject, NameObject, NumberObject, StreamObject, TextStringObject
 
     buf = io.BytesIO()
     c = make_canvas(buf)
@@ -215,6 +253,11 @@ def attachments():
     invoice.modification_date = datetime(2026, 12, 2, 10, 0, tzinfo=timezone.utc)
     notes = "Zahlbar innerhalb von 14 Tagen – Grüße".encode("utf-8")
     writer.add_attachment("Hinweise ü.txt", notes)
+    xmp = StreamObject()
+    xmp.set_data(FACTURX_XMP)
+    xmp[NameObject("/Type")] = NameObject("/Metadata")
+    xmp[NameObject("/Subtype")] = NameObject("/XML")
+    writer.root_object[NameObject("/Metadata")] = writer._add_object(xmp)
     names = writer.root_object["/Names"]["/EmbeddedFiles"]["/Names"]
     spec = names[names.index("factur-x.xml") + 1]
     writer.root_object[NameObject("/AF")] = ArrayObject([spec])

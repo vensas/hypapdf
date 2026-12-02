@@ -25,6 +25,7 @@ switch (args[0])
         Console.WriteLine($"Repaired:  {pdf.WasRepaired}");
         Console.WriteLine($"Title:     {pdf.Info.Title}");
         Console.WriteLine($"Producer:  {pdf.Info.Producer}");
+        Console.WriteLine($"Invoice:   {pdf.ElectronicInvoice}");
         return 0;
     }
 
@@ -223,6 +224,7 @@ switch (args[0])
             {
                 using var pdf = PdfDocument.Open(bytes);
                 _ = pdf.Info.Title;
+                _ = pdf.ElectronicInvoice;
                 foreach (var attachment in pdf.EmbeddedFiles)
                 {
                     _ = attachment.GetData();

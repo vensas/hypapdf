@@ -10,9 +10,14 @@ All notable changes to Hypapdf are recorded here.
   catalog's associated files (`/AF`, PDF/A-3) as `PdfEmbeddedFile` with file name, description, MIME type,
   relationship (`PdfFileRelationship`), size, dates, checksum and `GetData()`. This reads the invoice XML of ZUGFeRD,
   Factur-X and XRechnung PDFs. File names are returned without a directory part.
+- `PdfDocument.ElectronicInvoice` finds the invoice XML of a hybrid PDF invoice through its XMP declaration
+  (`fx:DocumentFileName`, and the ZUGFeRD 1.0 and 2.0 equivalents) and reports the standard (`PdfInvoiceStandard`),
+  profile (`ConformanceLevel`), version and document type. Without a declaration it falls back to the usual file
+  names (factur-x.xml, zugferd-invoice.xml, ZUGFeRD-invoice.xml, xrechnung.xml). Damaged metadata is ignored.
 - Encrypted embedded files honour the `/EFF` crypt filter. Attachments encrypted with a password that a document with
   unencrypted pages does not need raise `PdfEncryptedException` from `GetData()` instead of returning ciphertext.
-- Developer CLI: `attachments <file|dir> [--extract <dir>]`; the fuzz command also reads embedded files.
+- Developer CLI: `attachments <file|dir> [--extract <dir>]`, and `info` shows the invoice; the fuzz command also reads
+  embedded files and the invoice declaration.
 
 ### Fixed
 
