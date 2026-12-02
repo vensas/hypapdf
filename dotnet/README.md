@@ -33,7 +33,7 @@ Targets .NET 8, 9, 10 and 11. No other packages are needed.
 ```csharp
 using Hypapdf;
 
-using var pdf = PdfDocument.Open("report.pdf");          // or a byte[], ReadOnlyMemory<byte> or Stream
+using var pdf = await PdfDocument.OpenAsync("report.pdf"); // or Open(byte[] | ReadOnlyMemory<byte> | Stream)
 Console.WriteLine($"{pdf.PageCount} pages, PDF {pdf.Version}, title: {pdf.Info.Title}");
 
 foreach (var page in pdf.Pages)
@@ -105,7 +105,7 @@ password). In ASP.NET Core, read an upload with `await PdfDocument.OpenAsync(req
 
 | Member | Description |
 | --- | --- |
-| `PdfDocument.Open(path \| byte[] \| ReadOnlyMemory<byte> \| Stream, PdfReadOptions?)`, `OpenAsync(Stream, ...)` | Opens a document. Only the cross-reference data is read; everything else is parsed on first use. |
+| `PdfDocument.OpenAsync(path \| Stream, PdfReadOptions?, CancellationToken)`, `Open(byte[] \| ReadOnlyMemory<byte> \| Stream, PdfReadOptions?)` | Opens a document; files are read asynchronously, data already in memory synchronously. Only the cross-reference data is read; everything else is parsed on first use. |
 | `PageCount`, `Pages`, `Info`, `Version`, `IsEncrypted`, `Permissions`, `WasRepaired`, `XmpMetadata` | Document properties. |
 | `ExtractText(PdfTextOptions?)` | Text of all pages, separated by `\f`. |
 | `Outlines` | The bookmark tree (`PdfOutlineItem`: `Title`, `PageNumber`, `Uri`, `Destination`, `Children`, `IsOpen`). |

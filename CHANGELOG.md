@@ -8,7 +8,8 @@ First version.
 
 ### Added
 
-- `PdfDocument.Open` from a path, a byte array, `ReadOnlyMemory<byte>` or a `Stream`, and `OpenAsync`. The file is
+- `PdfDocument.OpenAsync` from a file path or a `Stream`, and `PdfDocument.Open` from a byte array,
+  `ReadOnlyMemory<byte>` or a `Stream`. The file is
   held in memory and parsed lazily; all members are thread-safe.
 - File structure: classic cross-reference tables, cross-reference streams (with PNG predictors), hybrid files,
   incremental updates, object streams, junk before the header, wrong stream lengths, and a one-time repair scan for

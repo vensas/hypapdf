@@ -5,9 +5,9 @@ public class FixtureTests
     private static string Path(string name) => System.IO.Path.Combine(AppContext.BaseDirectory, "testdata", name);
 
     [Fact]
-    public void BasicDocument()
+    public async Task BasicDocument()
     {
-        using var pdf = PdfDocument.Open(Path("basic.pdf"));
+        using var pdf = await PdfDocument.OpenAsync(Path("basic.pdf"));
         Assert.Equal(2, pdf.PageCount);
         Assert.Equal("Hypapdf test document", pdf.Info.Title);
         Assert.Equal("Hypapdf contributors", pdf.Info.Author);
@@ -28,9 +28,9 @@ public class FixtureTests
     [InlineData("encrypted-aes-128.pdf")]
     [InlineData("encrypted-aes-256.pdf")]
     [InlineData("encrypted-aes-256-r5.pdf")]
-    public void DecryptsWithEmptyUserPassword(string file)
+    public async Task DecryptsWithEmptyUserPassword(string file)
     {
-        using var pdf = PdfDocument.Open(Path(file));
+        using var pdf = await PdfDocument.OpenAsync(Path(file));
         Assert.True(pdf.IsEncrypted);
         Assert.Equal("Hypapdf test document", pdf.Info.Title);
         Assert.StartsWith("Hello, World! This is page one.", pdf.Pages[0].ExtractText(), StringComparison.Ordinal);
@@ -42,30 +42,30 @@ public class FixtureTests
     [InlineData("encrypted-aes-128-password.pdf")]
     [InlineData("encrypted-aes-256-password.pdf")]
     [InlineData("encrypted-aes-256-r5-password.pdf")]
-    public void PasswordsAreRequiredAndChecked(string file)
+    public async Task PasswordsAreRequiredAndChecked(string file)
     {
-        var missing = Assert.Throws<PdfEncryptedException>(() => PdfDocument.Open(Path(file)));
+        var missing = await Assert.ThrowsAsync<PdfEncryptedException>(() => PdfDocument.OpenAsync(Path(file)));
         Assert.Contains("needs a password", missing.Message, StringComparison.Ordinal);
-        Assert.Throws<PdfEncryptedException>(() => PdfDocument.Open(Path(file), new PdfReadOptions { Password = "wrong" }));
+        await Assert.ThrowsAsync<PdfEncryptedException>(() => PdfDocument.OpenAsync(Path(file), new PdfReadOptions { Password = "wrong" }));
         foreach (var password in new[] { "user-secret", "owner-secret" })
         {
-            using var pdf = PdfDocument.Open(Path(file), new PdfReadOptions { Password = password });
+            using var pdf = await PdfDocument.OpenAsync(Path(file), new PdfReadOptions { Password = password });
             Assert.StartsWith("Hello, World!", pdf.ExtractText(), StringComparison.Ordinal);
         }
     }
 
     [Fact]
-    public void RotatedPage()
+    public async Task RotatedPage()
     {
-        using var pdf = PdfDocument.Open(Path("rotated.pdf"));
+        using var pdf = await PdfDocument.OpenAsync(Path("rotated.pdf"));
         Assert.Equal(90, pdf.Pages[0].Rotation);
         Assert.Equal("Rotated text upwards", pdf.Pages[0].ExtractText());
     }
 
     [Fact]
-    public void ManyPagesInParallel()
+    public async Task ManyPagesInParallel()
     {
-        using var pdf = PdfDocument.Open(Path("many-pages.pdf"));
+        using var pdf = await PdfDocument.OpenAsync(Path("many-pages.pdf"));
         Assert.Equal(50, pdf.PageCount);
         var sequential = pdf.ExtractText();
         var parallel = pdf.ExtractText(new PdfTextOptions { MaxDegreeOfParallelism = 8 });
@@ -74,33 +74,33 @@ public class FixtureTests
     }
 
     [Fact]
-    public void FormXObjectHeader()
+    public async Task FormXObjectHeader()
     {
-        using var pdf = PdfDocument.Open(Path("form-xobject.pdf"));
+        using var pdf = await PdfDocument.OpenAsync(Path("form-xobject.pdf"));
         Assert.Equal("Header from a form XObject\nBody of page 2", pdf.Pages[1].ExtractText());
     }
 
     [Fact]
-    public void EmbeddedTrueTypeSubset()
+    public async Task EmbeddedTrueTypeSubset()
     {
-        using var pdf = PdfDocument.Open(Path("truetype.pdf"));
+        using var pdf = await PdfDocument.OpenAsync(Path("truetype.pdf"));
         Assert.Equal("Grüße aus Köln – Ελληνικά – Кириллица\nLigature-free text: office fly", pdf.Pages[0].ExtractText());
     }
 
     [Fact]
-    public void RewrittenByPypdf()
+    public async Task RewrittenByPypdf()
     {
-        using var pdf = PdfDocument.Open(Path("compressed.pdf"));
+        using var pdf = await PdfDocument.OpenAsync(Path("compressed.pdf"));
         Assert.StartsWith("Hello, World!", pdf.ExtractText(), StringComparison.Ordinal);
     }
 
     [Fact]
-    public void XmpAndPermissions()
+    public async Task XmpAndPermissions()
     {
-        using var plain = PdfDocument.Open(Path("basic.pdf"));
+        using var plain = await PdfDocument.OpenAsync(Path("basic.pdf"));
         Assert.Equal(-1, plain.Permissions);
         Assert.Null(plain.XmpMetadata);
-        using var encrypted = PdfDocument.Open(Path("encrypted-aes-128.pdf"));
+        using var encrypted = await PdfDocument.OpenAsync(Path("encrypted-aes-128.pdf"));
         Assert.NotEqual(0, encrypted.Permissions);
     }
 }

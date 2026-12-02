@@ -3,9 +3,9 @@ namespace Hypapdf.Tests;
 public class NavigationTests
 {
     [Fact]
-    public void ReadsOutlinesAndLinksMadeByReportLab()
+    public async Task ReadsOutlinesAndLinksMadeByReportLab()
     {
-        using var pdf = PdfDocument.Open(Path.Combine(AppContext.BaseDirectory, "testdata", "navigation.pdf"));
+        using var pdf = await PdfDocument.OpenAsync(Path.Combine(AppContext.BaseDirectory, "testdata", "navigation.pdf"));
         var outline = pdf.Outlines;
         Assert.Equal(["Introduction", "Methods", "Results"], outline.Select(o => o.Title));
         Assert.Equal([1, 2, 3], outline.Select(o => o.PageNumber));

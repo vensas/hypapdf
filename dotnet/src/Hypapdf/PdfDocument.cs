@@ -15,7 +15,7 @@ namespace Hypapdf;
 /// </remarks>
 /// <example>
 /// <code>
-/// using var pdf = PdfDocument.Open("report.pdf");
+/// using var pdf = await PdfDocument.OpenAsync("report.pdf");
 /// Console.WriteLine($"{pdf.PageCount} pages, title: {pdf.Info.Title}");
 /// foreach (var page in pdf.Pages)
 /// {
@@ -133,13 +133,14 @@ public sealed class PdfDocument : IDisposable
 
     internal FontCache Fonts => _fonts;
 
-    /// <summary>Opens the PDF file at <paramref name="path"/>. The file is read into memory and closed.</summary>
+    /// <summary>Reads the PDF file at <paramref name="path"/> into memory asynchronously and opens it. The file is closed when it has been read.</summary>
     /// <exception cref="PdfFormatException">The file is not a readable PDF.</exception>
     /// <exception cref="PdfEncryptedException">The file is encrypted and cannot be decrypted.</exception>
-    public static PdfDocument Open(string path, PdfReadOptions? options = null)
+    public static async Task<PdfDocument> OpenAsync(string path, PdfReadOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(path);
-        return new PdfDocument(File.ReadAllBytes(path), options);
+        var bytes = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
+        return new PdfDocument(bytes, options);
     }
 
     /// <summary>Opens a PDF held in memory. The bytes are used in place and must not change while the document is in use.</summary>

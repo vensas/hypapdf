@@ -43,7 +43,7 @@ and the limits of these figures.
 ```csharp
 using Hypapdf;
 
-using var pdf = PdfDocument.Open("report.pdf");
+using var pdf = await PdfDocument.OpenAsync("report.pdf");
 Console.WriteLine($"{pdf.PageCount} pages, title: {pdf.Info.Title}");
 
 string text = pdf.ExtractText(new PdfTextOptions { Layout = PdfTextLayout.ReadingOrder });

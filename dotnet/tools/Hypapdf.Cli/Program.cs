@@ -11,14 +11,14 @@ switch (args[0])
 {
     case "text":
     {
-        using var pdf = PdfDocument.Open(args[1]);
+        using var pdf = await PdfDocument.OpenAsync(args[1]);
         Console.Write(pdf.ExtractText(new PdfTextOptions { Layout = args.Contains("--layout") ? PdfTextLayout.ReadingOrder : PdfTextLayout.ContentOrder }));
         return 0;
     }
 
     case "info":
     {
-        using var pdf = PdfDocument.Open(args[1]);
+        using var pdf = await PdfDocument.OpenAsync(args[1]);
         Console.WriteLine($"Version:   {pdf.Version}");
         Console.WriteLine($"Pages:     {pdf.PageCount}");
         Console.WriteLine($"Encrypted: {pdf.IsEncrypted}");
@@ -30,7 +30,7 @@ switch (args[0])
 
     case "fonts":
     {
-        using var pdf = PdfDocument.Open(args[1]);
+        using var pdf = await PdfDocument.OpenAsync(args[1]);
         foreach (var page in pdf.Pages)
         {
             var fonts = page.Resources.GetDictionary("Font");
@@ -55,7 +55,7 @@ switch (args[0])
 
     case "letters":
     {
-        using var pdf = PdfDocument.Open(args[1]);
+        using var pdf = await PdfDocument.OpenAsync(args[1]);
         foreach (var page in pdf.Pages)
         {
             foreach (var l in page.GetLetters().Take(40))
@@ -69,14 +69,14 @@ switch (args[0])
 
     case "content":
     {
-        using var pdf = PdfDocument.Open(args[1]);
+        using var pdf = await PdfDocument.OpenAsync(args[1]);
         Console.Write(System.Text.Encoding.Latin1.GetString(pdf.Pages[args.Length > 2 ? int.Parse(args[2]) - 1 : 0].GetContentData()));
         return 0;
     }
 
     case "font":
     {
-        using var pdf = PdfDocument.Open(args[1]);
+        using var pdf = await PdfDocument.OpenAsync(args[1]);
         var f = pdf.Pages[0].Resources.GetDictionary("Font")!.GetDictionary(args[2])!;
         Console.WriteLine(f);
         if (f.GetStream("ToUnicode") is { } tu)
@@ -169,7 +169,7 @@ switch (args[0])
 
     case "ttf":
     {
-        using var pdf = PdfDocument.Open(args[1]);
+        using var pdf = await PdfDocument.OpenAsync(args[1]);
         var f = pdf.Pages[0].Resources.GetDictionary("Font")!.GetDictionary(args[2])!;
         var d = f.GetArray("DescendantFonts")!.Get(0) as PdfDictionary;
         var file = d!.GetDictionary("FontDescriptor")!.GetStream("FontFile2")!.GetData();
@@ -260,7 +260,7 @@ switch (args[0])
 
     case "xobjects":
     {
-        using var pdf = PdfDocument.Open(args[1]);
+        using var pdf = await PdfDocument.OpenAsync(args[1]);
         var page = pdf.Pages[int.Parse(args[2]) - 1];
         var xobjects = page.Resources.GetDictionary("XObject");
         foreach (var (name, _) in xobjects ?? PdfDictionary.Empty)
@@ -278,7 +278,7 @@ switch (args[0])
 
     case "object":
     {
-        using var pdf = PdfDocument.Open(args[1]);
+        using var pdf = await PdfDocument.OpenAsync(args[1]);
         var obj = pdf.GetObject(int.Parse(args[2]));
         Console.WriteLine(obj);
         if (obj is PdfStream stream && args.Length > 3)
@@ -296,7 +296,7 @@ switch (args[0])
         {
             try
             {
-                using var pdf = PdfDocument.Open(file);
+                using var pdf = await PdfDocument.OpenAsync(file);
                 foreach (var f in pdf.FormFields)
                 {
                     Console.WriteLine($"{Path.GetFileName(file)}\t{f.FullName}\t{f.Type}\t{f.Value?.Replace('\n', ' ').Replace('\r', ' ')}");
@@ -317,7 +317,7 @@ switch (args[0])
         {
             try
             {
-                using var pdf = PdfDocument.Open(file);
+                using var pdf = await PdfDocument.OpenAsync(file);
                 var count = 0;
                 var png = 0;
                 foreach (var page in pdf.Pages)
@@ -349,7 +349,7 @@ switch (args[0])
         {
             try
             {
-                using var pdf = PdfDocument.Open(file);
+                using var pdf = await PdfDocument.OpenAsync(file);
                 void Print(IReadOnlyList<PdfOutlineItem> items)
                 {
                     foreach (var item in items)
@@ -385,7 +385,7 @@ switch (args[0])
             var sw = Stopwatch.StartNew();
             try
             {
-                using var pdf = PdfDocument.Open(file);
+                using var pdf = await PdfDocument.OpenAsync(file);
                 var text = pdf.ExtractText();
                 if (outDir is not null)
                 {

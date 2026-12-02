@@ -54,9 +54,9 @@ public class ImageTests
     }
 
     [Fact]
-    public void ReadsImagesMadeByReportLab()
+    public async Task ReadsImagesMadeByReportLab()
     {
-        using var pdf = PdfDocument.Open(Path.Combine(AppContext.BaseDirectory, "testdata", "images.pdf"));
+        using var pdf = await PdfDocument.OpenAsync(Path.Combine(AppContext.BaseDirectory, "testdata", "images.pdf"));
         var images = pdf.Pages[0].GetImages();
         Assert.Equal(4, images.Count);
 

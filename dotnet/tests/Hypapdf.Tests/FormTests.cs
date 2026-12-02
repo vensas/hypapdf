@@ -3,9 +3,9 @@ namespace Hypapdf.Tests;
 public class FormTests
 {
     [Fact]
-    public void ReadsFormMadeByReportLabAndFilledByPypdf()
+    public async Task ReadsFormMadeByReportLabAndFilledByPypdf()
     {
-        using var pdf = PdfDocument.Open(Path.Combine(AppContext.BaseDirectory, "testdata", "acroform.pdf"));
+        using var pdf = await PdfDocument.OpenAsync(Path.Combine(AppContext.BaseDirectory, "testdata", "acroform.pdf"));
         var fields = pdf.FormFields.ToDictionary(f => f.FullName);
         Assert.Equal(8, fields.Count);
 
