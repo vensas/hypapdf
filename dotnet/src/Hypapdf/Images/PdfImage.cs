@@ -108,7 +108,7 @@ public sealed class PdfImage
             return null;
         }
 
-        var samples = Filters.StreamDecoder.Decode(Stream, Stream.Store, PngWriter.SampleBytes(this));
+        var samples = Filters.StreamDecoder.DecodeToMemory(Stream, Stream.Store, sizeHint: PngWriter.SampleBytes(this));
         return PngWriter.Encode(this, samples, _colorSpace, _resources);
     }
 

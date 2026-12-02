@@ -133,6 +133,11 @@ internal static class StreamDecoder
         {
             case "FlateDecode":
             case "Fl":
+                if (parms is not null && Predictor.IsActive(parms) && sizeHint > 0)
+                {
+                    return Predictor.ApplyInPlace(Flate.Decode(data, max, pool: null, Predictor.PredictedSize(parms, sizeHint)), parms, max);
+                }
+
                 if (parms is not null && Predictor.IsActive(parms))
                 {
                     var inflated = Flate.Decode(data, max, ArrayPool<byte>.Shared);

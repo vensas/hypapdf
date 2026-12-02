@@ -33,7 +33,7 @@ internal static class PngWriter
         return (int)Math.Min(bytes, int.MaxValue);
     }
 
-    public static byte[]? Encode(PdfImage image, byte[] samples, PdfObject? colorSpace, PdfDictionary resources)
+    public static byte[]? Encode(PdfImage image, ReadOnlyMemory<byte> samples, PdfObject? colorSpace, PdfDictionary resources)
     {
         if (!CanEncode(image, colorSpace, resources))
         {
@@ -66,8 +66,9 @@ internal static class PngWriter
         }
     }
 
-    private static void CopyRows(Stream z, byte[] samples, int w, int h, int components, int bpc, bool invert)
+    private static void CopyRows(Stream z, ReadOnlyMemory<byte> memory, int w, int h, int components, int bpc, bool invert)
     {
+        var samples = memory.Span;
         var rowBytes = (int)(((long)w * components * bpc + 7) / 8);
         byte[]? row = null;
         for (var y = 0; y < h; y++)
@@ -76,13 +77,13 @@ internal static class PngWriter
             var start = (long)y * rowBytes;
             if (!invert && start + rowBytes <= samples.Length)
             {
-                z.Write(samples, (int)start, rowBytes);
+                z.Write(samples.Slice((int)start, rowBytes));
                 continue;
             }
 
             row ??= new byte[rowBytes];
             var available = start < samples.Length ? (int)Math.Min(rowBytes, samples.Length - start) : 0;
-            samples.AsSpan((int)Math.Min(start, samples.Length), available).CopyTo(row);
+            samples.Slice((int)Math.Min(start, samples.Length), available).CopyTo(row);
             row.AsSpan(available).Clear();
             if (invert)
             {
@@ -96,8 +97,9 @@ internal static class PngWriter
         }
     }
 
-    private static void ExpandRows(Stream z, byte[] samples, int w, int h, int components, int bpc, bool cmyk)
+    private static void ExpandRows(Stream z, ReadOnlyMemory<byte> memory, int w, int h, int components, int bpc, bool cmyk)
     {
+        var samples = memory.Span;
         var rowBytes = (int)(((long)w * components * bpc + 7) / 8);
         var max = (double)((1 << bpc) - 1);
         var values = new double[components];
@@ -123,25 +125,25 @@ internal static class PngWriter
         }
     }
 
-    private static int Sample(byte[] data, long bit, int bpc)
+    private static int Sample(ReadOnlySpan<byte> data, long bit, int bpc)
     {
         if (bpc == 8)
         {
             var at = bit >> 3;
-            return at < data.Length ? data[at] : 0;
+            return at < data.Length ? data[(int)at] : 0;
         }
 
         if (bpc == 16)
         {
             var at = bit / 8;
-            return at + 1 < data.Length ? (data[at] << 8) | data[at + 1] : 0;
+            return at + 1 < data.Length ? (data[(int)at] << 8) | data[(int)at + 1] : 0;
         }
 
         var value = 0;
         for (var i = 0; i < bpc; i++, bit++)
         {
             var at = bit >> 3;
-            var b = at < data.Length ? (data[at] >> (7 - (int)(bit & 7))) & 1 : 0;
+            var b = at < data.Length ? (data[(int)at] >> (7 - (int)(bit & 7))) & 1 : 0;
             value = (value << 1) | b;
         }
 

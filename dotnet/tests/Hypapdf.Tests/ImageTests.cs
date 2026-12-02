@@ -191,6 +191,31 @@ public class ImageTests
     }
 
     [Fact]
+    public void LargePredictedImageToPngAllocatesLittleMoreThanItsSamples()
+    {
+        const int w = 1200, h = 900;
+        var samples = new byte[w * h * 3];
+        for (var i = 0; i < samples.Length; i++)
+        {
+            samples[i] = (byte)((i / 3 % w) + (i / (w * 3) * 3));
+        }
+
+        var predicted = TestPdf.Deflate(FilterTests.PngPredict(samples, w * 3, 3));
+        var image = SingleImage($"/Width {w} /Height {h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /DecodeParms << /Predictor 15 /Colors 3 /Columns {w} >>", predicted, deflate: false, filter: "/Filter /FlateDecode");
+        _ = image.ToPng();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var png = image.ToPng()!;
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(allocated <= samples.Length * 1.5, $"allocated {allocated} bytes for {samples.Length} bytes of samples");
+        var decoded = ReadPng(png);
+        for (var y = 0; y < h; y += 89)
+        {
+            Assert.Equal(samples.AsSpan(y * w * 3, w * 3).ToArray(), decoded.Rows[y]);
+        }
+    }
+
+    [Fact]
     public void ShortInvertedAndOddWidthSamples()
     {
         var gray = SingleImage("/Width 3 /Height 3 /ColorSpace /DeviceGray /BitsPerComponent 8 /Decode [1 0]", [0, 10, 20, 30], deflate: true);
