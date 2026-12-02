@@ -18,6 +18,7 @@ figures and limitations. `CHANGELOG.md` records what each version added.
 | `scripts/` | `generate-font-tables.mjs`, which regenerates the encoding, metrics and glyph-name tables; `release-version.sh`, which checks a release tag against the version; `release-notes.sh`, which prints a version's changelog section |
 | `docs/` | `releasing.md` (how to publish a release) |
 | `docs/assets/` | README banner and package icon; regenerate them with `python3 docs/assets/banner.py docs/assets` (Pillow for the PNG) |
+| `.factory/` | `config.json`: the `verify` commands the local software factory runs before it opens a pull request, the same as CI (`work/` is local and not committed) |
 | `.github/workflows/` | One workflow per implementation, triggered by changes to its directory, its workflow or `testdata/` |
 
 ## Core Principles
