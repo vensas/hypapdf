@@ -1,0 +1,9 @@
+{
+  "verify": [
+    "cd dotnet && dotnet format --verify-no-changes",
+    "cd dotnet && dotnet build -c Release",
+    "cd dotnet && rm -rf coverage && dotnet test -c Release --collect:\"XPlat Code Coverage\" --results-directory coverage",
+    "cd dotnet && for report in coverage/*/coverage.cobertura.xml; do rate=$(grep -o 'line-rate=\"[0-9.]*\"' \"$report\" | head -1 | grep -o '[0-9.]*'); echo \"$report: $rate\"; awk -v r=\"$rate\" 'BEGIN { exit (r >= 0.8) ? 0 : 1 }' || exit 1; done",
+    "cd dotnet && dotnet run --project tools/Hypapdf.Cli -c Release -- fuzz ../testdata 2000 1"
+  ]
+}

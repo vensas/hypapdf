@@ -63,6 +63,7 @@ byte[]? invoiceXml = pdf.ElectronicInvoice?.File?.GetData(); // ZUGFeRD, Factur-
 | `scripts/` | Generator for the font data tables, release version check, release notes from the changelog |
 | `docs/` | [Releasing](docs/releasing.md) |
 | `docs/assets/` | README banner and package icon, and `banner.py`, which generates them |
+| `.factory/` | Configuration of the local software factory: the checks it runs before opening a pull request, the same as CI |
 | `.github/workflows/` | One workflow per implementation, triggered by changes to its own directory or to `testdata/`; `release.yml` publishes release tags |
 
 ## Contributing
