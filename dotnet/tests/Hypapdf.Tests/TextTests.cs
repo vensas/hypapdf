@@ -160,6 +160,26 @@ public class TextTests
     }
 
     [Fact]
+    public void AnnotationsReadForTextAreNotKeptInTheObjectCache()
+    {
+        var pdf = TestPdf.WithPages("BT /F1 12 Tf 72 720 Td (Page text) Tj ET");
+        pdf.Add(10, "<< /Type /Page /Parent 2 0 R /Contents 11 0 R /Annots [30 0 R 31 0 R] >>");
+        pdf.Add(30, "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /A << /S /URI /URI (https://example.org) >> >>");
+        pdf.Add(31, "<< /Type /Annot /Subtype /Widget /Rect [100 100 300 120] /AP << /N 40 0 R >> >>");
+        pdf.AddStream(40, "/Type /XObject /Subtype /Form /BBox [0 0 100 10] /Resources << /Font << /F1 3 0 R >> >>", TestPdf.Ascii("BT /F1 8 Tf 2 2 Td (Field value) Tj ET"));
+        using var doc = PdfDocument.Open(pdf.Build());
+        Assert.Equal("Page text\nField value", doc.Pages[0].ExtractText());
+        Assert.False(doc.Store.IsCached(30));
+        Assert.False(doc.Store.IsCached(31));
+        Assert.True(doc.Store.IsCached(40));
+        Assert.Equal("Page text\nField value", doc.Pages[0].ExtractText());
+        Assert.IsType<PdfDictionary>(doc.GetObject(30));
+        Assert.True(doc.Store.IsCached(30));
+        Assert.Equal("Page text\nField value", doc.Pages[0].ExtractText());
+        Assert.Equal("https://example.org", Assert.Single(doc.Pages[0].GetLinks()).Uri);
+    }
+
+    [Fact]
     public void ReusedInterpreterResolvesFontsOfTheNewDocument()
     {
         var first = TestPdf.WithPages("BT /F1 12 Tf 72 720 Td (AB) Tj ET").Build();

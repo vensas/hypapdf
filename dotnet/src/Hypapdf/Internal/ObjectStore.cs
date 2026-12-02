@@ -152,6 +152,47 @@ internal sealed partial class ObjectStore
         return obj;
     }
 
+    /// <summary>
+    /// Resolves a reference without adding the object to the cache, for objects that are read once and then dropped
+    /// (annotations during text extraction), so that they do not stay in memory with the document. A cached object is
+    /// returned from the cache; an object that cannot be read directly goes through <see cref="Resolve"/> (and repair).
+    /// </summary>
+    public PdfObject ResolveTransient(PdfObject obj)
+    {
+        if (obj is not PdfReference r)
+        {
+            return obj;
+        }
+
+        var table = _table;
+        var number = r.ObjectNumber;
+        if ((uint)number < (uint)table.Cache.Length && Volatile.Read(ref table.Cache[number]) is { } cached)
+        {
+            return Resolve(cached);
+        }
+
+        if (t_depth >= MaxResolveDepth)
+        {
+            return PdfNull.Instance;
+        }
+
+        t_depth++;
+        try
+        {
+            return Load(table, number) is { } loaded ? Resolve(loaded) : Resolve(r);
+        }
+        finally
+        {
+            t_depth--;
+        }
+    }
+
+    internal bool IsCached(int number)
+    {
+        var table = _table;
+        return (uint)number < (uint)table.Cache.Length && Volatile.Read(ref table.Cache[number]) is not null;
+    }
+
     public PdfObject? GetObject(int number)
     {
         var table = _table;

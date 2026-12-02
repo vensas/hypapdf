@@ -207,9 +207,10 @@ public sealed class PdfPage
             return;
         }
 
+        var store = _document.Store;
         for (var i = 0; i < annots.Count; i++)
         {
-            if (annots.Get(i) is not PdfDictionary annot || (annot.GetInteger("F", 0) & (HiddenFlag | NoViewFlag)) != 0 || annot.GetName("Subtype") == "Popup")
+            if (store.ResolveTransient(annots[i]) is not PdfDictionary annot || (annot.GetInteger("F", 0) & (HiddenFlag | NoViewFlag)) != 0 || annot.GetName("Subtype") == "Popup")
             {
                 continue;
             }

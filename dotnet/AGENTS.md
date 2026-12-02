@@ -25,7 +25,10 @@ Line coverage must stay at or above 80% (`dotnet test --collect:"XPlat Code Cove
 
 ## Design Rules
 
-- Only the BCL: `System.IO.Compression` for Flate, `System.Security.Cryptography` for MD5, SHA and AES.
+- Only the BCL: `System.IO.Compression` for Flate, `System.Security.Cryptography` for SHA and AES. MD5 (key
+  derivation of the RC4 and AES-128 handlers) is `Security/Md5.cs`, so that RC4 files do not load the platform
+  crypto stack (OpenSSL on Linux, about 6 MiB); keep AES and SHA calls in their own non-inlined methods for the same
+  reason.
 - The whole file is held in memory and parsed lazily: opening reads only the cross-reference data. Objects, pages
   and fonts are parsed on first use and cached per document.
 - Every public member of `PdfDocument`, `PdfPage` and the object model is safe to call from several threads. Caches
