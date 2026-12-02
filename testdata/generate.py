@@ -406,6 +406,7 @@ def main():
         files[f"encrypted-{name}.pdf"] = encrypt(plain, algorithm, "", "owner-secret")
         files[f"encrypted-{name}-password.pdf"] = encrypt(plain, algorithm, "user-secret", "owner-secret")
     files["encrypted-attachments.pdf"] = encrypt(files["attachments.pdf"], "AES-128", "", "owner-secret", "/StdCF")
+    files["encrypted-page-attachments.pdf"] = encrypt(files["page-attachments.pdf"], "AES-128", "", "owner-secret", "/StdCF")
     files["compressed.pdf"] = object_streams(plain)
     for name, data in files.items():
         (HERE / name).write_bytes(data)

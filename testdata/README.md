@@ -14,6 +14,7 @@ did not write:
 | `navigation.pdf` | ReportLab | Three pages with nested bookmarks (XYZ and FitH), an internal link and a URL link |
 | `attachments.pdf` | ReportLab, then pypdf | An invoice page with a Factur-X/ZUGFeRD XML attachment (MIME type, description, dates, `/AFRelationship /Alternative`, listed in the catalog's `/AF`), the Factur-X XMP declaration (`fx:DocumentFileName`, `fx:ConformanceLevel` EN 16931, with the PDF/A extension schema) and a plain text attachment with a non-ASCII name |
 | `page-attachments.pdf` | ReportLab, then pypdf | Two pages with file attachment annotations: a CSV file with MIME type, size and creation date on page 1, a text file with a directory part and a non-ASCII name on page 2, next to a link and a file attachment annotation that only refers to an external file |
+| `encrypted-page-attachments.pdf` | pypdf | `page-attachments.pdf` encrypted with AES-128 and an explicit `/EFF` crypt filter; the owner password is `owner-secret` |
 | `encrypted-attachments.pdf` | pypdf | `attachments.pdf` encrypted with AES-128 and an explicit `/EFF` crypt filter; the owner password is `owner-secret` |
 | `truetype.pdf` | ReportLab | An embedded DejaVu Sans subset (German, Greek and Cyrillic text) |
 | `compressed.pdf` | pypdf | `basic.pdf` rewritten by pypdf |

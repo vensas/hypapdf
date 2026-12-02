@@ -216,10 +216,12 @@ public class EmbeddedFileTests
         Assert.Null(doc.ElectronicInvoice);
     }
 
-    [Fact]
-    public async Task ReadsFilesAttachedToPagesByPypdf()
+    [Theory]
+    [InlineData("page-attachments.pdf")]
+    [InlineData("encrypted-page-attachments.pdf")]
+    public async Task ReadsFilesAttachedToPagesByPypdf(string file)
     {
-        using var pdf = await PdfDocument.OpenAsync(Path("page-attachments.pdf"));
+        using var pdf = await PdfDocument.OpenAsync(Path(file));
         Assert.Empty(pdf.EmbeddedFiles);
 
         var first = Assert.Single(pdf.Pages[0].GetFileAttachments());
@@ -259,14 +261,13 @@ public class EmbeddedFileTests
     {
         var pdf = TestPdf.WithPages("x");
         pdf.Add(1, "<< /Type /Catalog /Pages 2 0 R /AF [32 0 R] >>");
-        pdf.Add(10, "<< /Type /Page /Parent 2 0 R /Contents 11 0 R /Annots [20 0 R 21 0 R 22 0 R 23 0 R 24 0 R 20 0 R (str) 99 0 R 25 0 R 26 0 R] >>");
+        pdf.Add(10, "<< /Type /Page /Parent 2 0 R /Contents 11 0 R /Annots [20 0 R 21 0 R 22 0 R 23 0 R 24 0 R 20 0 R (str) 99 0 R 25 0 R] >>");
         pdf.Add(20, "<< /Type /Annot /Subtype /FileAttachment /Rect [10 20 30 40] /FS 30 0 R /Contents (first) >>");
         pdf.Add(21, "<< /Type /Annot /Subtype /FileAttachment /Rect [1 2 3 4] >>");
         pdf.Add(22, "<< /Type /Annot /Subtype /FileAttachment /Rect [1 2 3 4] /FS 31 0 R >>");
         pdf.Add(23, "<< /Type /Annot /Subtype /Link /Rect [1 2 3 4] /FS 30 0 R >>");
         pdf.Add(24, "<< /Type /Annot /Subtype /FileAttachment /FS 32 0 R /Rect [1 2] >>");
         pdf.Add(25, "<< /Type /Annot /Subtype /FileAttachment /FS (just a name) >>");
-        pdf.Add(26, "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 5 5] /FS << /F (inline/../evil\u0001.bin) /EF << /F 41 0 R >> >> >>");
         pdf.Add(30, "<< /Type /Filespec /F (a.txt) /Desc (Described) /EF << /F 40 0 R >> >>");
         pdf.Add(31, "<< /Type /Filespec /F (external.pdf) >>");
         pdf.Add(32, "<< /Type /Filespec /UF (schema.json) /EF << /UF 41 0 R >> /AFRelationship /Schema >>");
@@ -276,7 +277,7 @@ public class EmbeddedFileTests
 
         var page = doc.Pages[0];
         var attachments = page.GetFileAttachments();
-        Assert.Equal(["a.txt", "schema.json", "evil_.bin"], attachments.Select(a => a.File.FileName));
+        Assert.Equal(["a.txt", "schema.json"], attachments.Select(a => a.File.FileName));
         Assert.Equal(new PdfRectangle(10, 20, 30, 40), attachments[0].Bounds);
         Assert.Equal("first", attachments[0].Contents);
         Assert.Equal("Described", attachments[0].File.Description);
@@ -286,9 +287,23 @@ public class EmbeddedFileTests
         Assert.True(attachments[1].File.IsAssociatedWithDocument);
         Assert.Equal(PdfFileRelationship.Schema, attachments[1].File.Relationship);
         Assert.False(attachments[0].File.IsAssociatedWithDocument);
-        Assert.Same(doc.GetObject(41), attachments[2].File.Stream);
-        Assert.Equal("evil_.bin (application/json)", attachments[2].ToString());
+        Assert.Equal("{}", Encoding.ASCII.GetString(attachments[1].File.GetData()));
         Assert.Equal("first", attachments[0].Dictionary.GetText("Contents"));
+    }
+
+    [Fact]
+    public void PageAttachmentFileNameIsStrippedOfDirectoriesAndControlCharacters()
+    {
+        var pdf = TestPdf.WithPages("x");
+        pdf.Add(10, "<< /Type /Page /Parent 2 0 R /Contents 11 0 R /Annots [20 0 R 21 0 R] >>");
+        pdf.Add(20, "<< /Subtype /FileAttachment /Rect [0 0 5 5] /FS << /F (inline/../evil\u0001.bin) /EF << /F 40 0 R >> >> >>");
+        pdf.Add(21, "<< /Subtype /FileAttachment /Rect [0 0 5 5] /FS << /UF (C:\\\\Temp\\\\..) /EF << /F 40 0 R >> >> >>");
+        pdf.AddStream(40, "/Type /EmbeddedFile /Subtype /application#2Fjson", TestPdf.Ascii("{}"));
+        using var doc = PdfDocument.Open(pdf.Build());
+
+        var attachments = doc.Pages[0].GetFileAttachments();
+        Assert.Equal(["evil_.bin", ""], attachments.Select(a => a.File.FileName));
+        Assert.Equal("evil_.bin (application/json)", attachments[0].ToString());
     }
 
     [Fact]
