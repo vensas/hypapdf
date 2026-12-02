@@ -31,13 +31,16 @@ so a dry run needs no tag on purpose.)
    has not happened yet, and give the version's `CHANGELOG.md` entry its release date instead of
    "unreleased".
 2. Push to `main` and wait for the `.NET` workflow to pass.
-3. Tag that commit and push the tag:
+3. Tag that commit with a lightweight tag (no `-a`, no message) and push the tag once:
 
    ```bash
    git switch main && git pull --ff-only
-   git tag -a v0.1.0 -m "Hypapdf 0.1.0"
+   git tag v0.1.0
    git push origin v0.1.0
    ```
+
+   Release tags are not annotated; the notes come from `CHANGELOG.md`. Replacing a pushed tag starts
+   the Release workflow again, so check the tag before pushing it.
 
 4. Follow *Actions → Release*.
 
