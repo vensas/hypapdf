@@ -2,6 +2,30 @@
 
 All notable changes to Hypapdf are recorded here.
 
+## 0.4.0 (unreleased)
+
+### Added
+
+- Reading order of tagged PDFs: `PdfTextLayout.ReadingOrder` and `PdfPage.GetTextBlocks` follow the structure tree.
+  Each paragraph, heading, list item or table cell becomes one or more blocks in tree order, so tables are read row
+  by row and forms in the author's order. Marked content is matched through MCIDs in the page content, MCR
+  dictionaries, Form XObjects (`/Stm`) and role maps; text the tree does not refer to is placed by position. Pages
+  of documents whose tags are marked as suspect, and pages where less than half of the text is tagged, keep the
+  geometric order. Untagged documents give the same output as before. The tree is read once per document with a
+  depth limit, a visited set and a budget of one million entries, so hostile trees stay linear.
+- `PdfTextOptions.UseStructureTree` (default true) turns the structure-tree order off, and
+  `PdfTextOptions.IncludeArtifacts` (default true) leaves out text marked as an artifact, such as running headers,
+  footers and page numbers, in content order, words and reading order.
+- `PdfDocument.IsTagged` tells whether a document has a structure tree.
+- Developer CLI: `text` and `corpus` take `--layout`, `--geometric` and `--no-artifacts`; `corpus` marks tagged files
+  and `info` shows tagging; `time` measures reading order with and without the structure tree.
+
+### Changed
+
+- Over the pdf.js test suite, agreement with `pdftotext` reading order (word bigrams) is 0.9067 instead of 0.9068 for
+  all files and 0.942 instead of 0.943 for the tagged files, because tables and forms now follow the author's order.
+  The structure-tree order costs 1.4 to 1.6 times the geometric order on tagged documents.
+
 ## 0.3.1 (2026-12-02)
 
 ### Changed

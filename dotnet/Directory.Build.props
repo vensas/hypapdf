@@ -17,8 +17,8 @@
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
-    <PackageTags>pdf;pdf-parser;text-extraction;reader;performance;zugferd;factur-x;xrechnung;e-invoice</PackageTags>
-    <VersionPrefix>0.3.1</VersionPrefix>
+    <PackageTags>pdf;pdf-parser;text-extraction;reader;performance;tagged-pdf;zugferd;factur-x;xrechnung;e-invoice</PackageTags>
+    <VersionPrefix>0.4.0</VersionPrefix>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(IsPackable)' != 'false'">

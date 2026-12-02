@@ -45,7 +45,7 @@ foreach (var page in pdf.Pages)
 // All pages at once, on every processor; pages are separated by form feeds.
 string all = pdf.ExtractText(new PdfTextOptions { MaxDegreeOfParallelism = 0 });
 
-// Reading order for multi-column pages: blocks (paragraphs, columns, cells) column by column.
+// Reading order: tagged PDFs follow their structure tree, other pages are read block by block, column by column.
 string ordered = pdf.Pages[0].ExtractText(new PdfTextOptions { Layout = PdfTextLayout.ReadingOrder });
 foreach (var block in pdf.Pages[0].GetTextBlocks())
 {
@@ -108,7 +108,7 @@ password). In ASP.NET Core, read an upload with `await PdfDocument.OpenAsync(req
 | Encryption | Standard security handler: RC4 40–128 bit, AES-128, AES-256 (revisions 2–6), crypt filters, user and owner passwords, permissions |
 | Pages | Page tree with inherited resources, media box, crop box and rotation; decoded content streams |
 | Metadata | Document information (title, author, subject, keywords, creator, producer, dates), XMP, header and catalog version, declared page count |
-| Layout | Words, lines and blocks with bounding boxes, font and rotation; reading order across columns (recursive XY cut on blocks), text in other directions laid out in its own frame |
+| Layout | Words, lines and blocks with bounding boxes, font and rotation; reading order across columns (recursive XY cut on blocks), text in other directions laid out in its own frame; tagged PDFs read in the order of their structure tree (marked content, MCR and Form XObject references, role maps), with artifacts such as running headers optionally left out |
 | Text | Content order with spaces and line breaks from glyph positions; simple fonts (standard encodings, Differences, Adobe Glyph List, built-in Type 1 encodings, Type 3), composite fonts (ToUnicode, embedded and predefined CMaps including Shift JIS, EUC, GBK, Big Five and UHC, embedded TrueType cmap and post tables), vertical writing, Form XObjects, annotation appearances such as filled-in form fields, fake-bold duplicates removed, Latin ligatures expanded |
 | Images | Image XObjects (also inside Form XObjects and annotation appearances) and inline images, with the rectangle each covers on the page, size, colour space, bits per component and format; JPEG and JPEG 2000 data as stored; raw images in gray, RGB, CMYK, indexed and ICC-based spaces and image masks converted to PNG |
 | Navigation | Bookmarks (outline tree) and link annotations with explicit and named destinations (name tree and old-style /Dests), GoTo, GoToR, Launch and URI actions, fit types and coordinates |
@@ -143,6 +143,7 @@ per stream), `MaxObjects` (16 million), `MaxFormDepth` (32 levels of nested Form
 | `XmpMetadata` | The raw XMP metadata stream of the catalog, or null. |
 | `IsEncrypted`, `Permissions` | Whether the document is encrypted, and its user access permissions (`/P`; -1 when not encrypted). |
 | `WasRepaired` | True if damaged cross-reference data was rebuilt by scanning the file. |
+| `IsTagged` | True if the document is a tagged PDF (its catalog has a structure tree), which reading order follows. |
 | `ExtractText(PdfTextOptions?)` | The text of all pages, separated by `\f`, optionally in parallel. |
 | `FormFields` | The interactive form; see [Forms](#forms). |
 | `Outlines` | The bookmarks; see [Navigation](#navigation). |
@@ -169,11 +170,17 @@ per stream), `MaxObjects` (16 million), `MaxFormDepth` (32 levels of nested Form
 | `PdfPage.ExtractText(PdfTextOptions?)` | The page text in content order, or in reading order with `Layout = ReadingOrder`. |
 | `PdfPage.GetLetters()` | Every glyph (`PdfLetter`: `Value`, `X`, `Y`, `EndX`, `EndY`, `Width`, `FontSize`, `FontName`). |
 | `PdfPage.GetWords(PdfTextOptions?)` | The words in content order (`PdfWord`: `Text`, `Bounds`, `FontSize`, `FontName`, `Rotation`). |
-| `PdfPage.GetTextBlocks(PdfTextOptions?)` | Blocks in reading order (`PdfTextBlock`: `Text`, `Bounds`, `Lines`), each with lines (`PdfTextLine`: `Text`, `Bounds`, `Words`). |
+| `PdfPage.GetTextBlocks(PdfTextOptions?)` | Blocks in reading order (`PdfTextBlock`: `Text`, `Bounds`, `Lines`), each with lines (`PdfTextLine`: `Text`, `Bounds`, `Words`). On a tagged page, one or more blocks per paragraph, heading, list item or table cell in structure-tree order, then the text the tree does not refer to. |
 
 `PdfTextOptions`: `Layout` (`PdfTextLayout.ContentOrder`, the fastest, or `ReadingOrder`), `MaxDegreeOfParallelism`
 (1; 0 = all processors), `IncludeAnnotations` (true), `WordGapRatio` (0.15 of the font size), `LineGapRatio` (0.5),
-`RemoveDuplicateGlyphs` (true).
+`RemoveDuplicateGlyphs` (true), `UseStructureTree` (true: reading order follows the structure tree of tagged PDFs;
+false lays out tagged pages by position too), `IncludeArtifacts` (true; false leaves out text marked as an artifact,
+such as running headers, footers and page numbers, in every order).
+
+Reading order uses the structure tree only where it is trustworthy: not when the catalog marks the tags as suspect
+(`/MarkInfo /Suspects`), and not on pages where less than half of the text belongs to tagged content; those pages,
+and every page of an untagged document, are laid out by position exactly as before.
 
 ### Forms
 
@@ -331,11 +338,22 @@ positions. Over the 210 files of the pdf.js test suite with text, its output mat
 a word-level F1 of 0.95 weighted by length; most of the remaining differences are files where one of the two
 produces garbage (custom encodings without ToUnicode), dot leaders, or annotations Poppler draws differently.
 
+Reading order is compared with `pdftotext` (Poppler's reading-order mode) by word bigrams: the F1 of the pairs of
+adjacent words, weighted by length. Over the 587 files of the pdf.js test suite where both return text it is 0.907.
+Following the structure tree changes the output of 25 of the suite's 93 tagged files; the agreement on the 75 tagged
+files with text goes from 0.943 to 0.942, and over all files from 0.9068 to 0.9067. The losses are tables read row by
+row and forms read in the author's order, which Poppler reads by position; untagged files give the same output as
+before. On tagged documents the structure-tree order costs 1.4 to 1.6 times the geometric order, including the walk
+of the tree when a document is first read: 212 against 148 ms for IRS Publication 17 (142 pages), 421 against 257 ms
+for ISO 32000-1 (756 pages), best of five on an Apple M1 Max under load. The raw figures and the method are in
+`benchmarks/results/reading-order-structure-tree.txt`.
+
 ## Limitations
 
-- Reading order is geometric (columns and bands of blocks); it does not use the tagged-PDF structure tree, and forms
-  and complex tables may still come out in an order a person would not choose. It costs about twice the time of
-  content order.
+- Reading order of untagged pages is geometric (columns and bands of blocks), and forms and complex tables may still
+  come out in an order a person would not choose. It costs about twice the time of content order. Tagged pages follow
+  the structure tree, but alternate text (`/Alt`), replacement text (`/ActualText`) and annotations the tree refers to
+  (`/OBJR`) are not used; untagged text and artifacts on a tagged page are placed by their position.
 - Composite fonts that have neither a ToUnicode map nor an embedded TrueType cmap only map the ASCII range of the
   Adobe CJK collections; full CID-to-Unicode tables are not included.
 - Right-to-left text is returned in visual (drawing) order.
@@ -358,14 +376,14 @@ The developer CLI (`tools/Hypapdf.Cli`, run from `dotnet/`):
 
 | Command | Does |
 | --- | --- |
-| `text <file> [--layout]` | Prints the text, in reading order with `--layout`. |
-| `info <file>` | Version, pages, encryption, repair, title, producer and e-invoice. |
+| `text <file> [--layout] [--geometric] [--no-artifacts]` | Prints the text, in reading order with `--layout`; `--geometric` ignores the structure tree, `--no-artifacts` leaves out artifacts. |
+| `info <file>` | Version, pages, encryption, repair, tagging, title, producer and e-invoice. |
 | `fonts <file>`, `font <file> <name>`, `ttf <file> <name>` | Lists the fonts per page; dumps one font of page 1 with its ToUnicode map; inspects an embedded TrueType program. |
 | `letters <file>` | The first glyphs of each page with code points, positions and fonts. |
 | `content <file> [page]`, `xobjects <file> <page>`, `object <file> <number>` | Dumps a page's content stream, its XObjects, or one indirect object. |
 | `fields`, `images`, `outline`, `attachments [--extract <dir>]` `<file\|dir>` | Lists form fields, images, bookmarks or embedded files of a file or every PDF in a directory; `--extract` saves the attachments. |
-| `time <file>`, `interp <file>` | Times opening, page tree, decoding and text extraction, or the content interpreter alone. |
-| `corpus <dir> [--out <dir>]` | Extracts the text of every PDF in a directory, reporting failures and time; `--out` saves the text. |
+| `time <file>`, `interp <file>` | Times opening, page tree, decoding and text extraction (reading order with and without the structure tree for tagged files), or the content interpreter alone. |
+| `corpus <dir> [--out <dir>] [--layout] [--geometric] [--no-artifacts]` | Extracts the text of every PDF in a directory, reporting failures, time and tagged files (`T`); `--out` saves the text, the other flags work as for `text`. |
 | `fuzz <dir> [iterations] [seed]` | Mutates the PDFs of a directory and reports exceptions that are not `PdfException` and slow cases. |
 
 Run these from `dotnet/`. Test files are generated by [`testdata/generate.py`](../testdata/generate.py) with
