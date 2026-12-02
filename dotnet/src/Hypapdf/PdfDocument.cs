@@ -31,6 +31,7 @@ public sealed class PdfDocument : IDisposable
     private readonly Lazy<IReadOnlyList<PdfFormField>> _formFields;
     private readonly Lazy<Navigation.NavigationReader> _navigation;
     private readonly Lazy<IReadOnlyList<PdfOutlineItem>> _outlines;
+    private readonly Lazy<IReadOnlyList<PdfEmbeddedFile>> _embeddedFiles;
     private readonly FontCache _fonts;
 
     private PdfDocument(ReadOnlyMemory<byte> data, PdfReadOptions? options)
@@ -71,6 +72,7 @@ public sealed class PdfDocument : IDisposable
         _pages = new Lazy<PdfPage[]>(LoadPages, LazyThreadSafetyMode.ExecutionAndPublication);
         _navigation = new Lazy<Navigation.NavigationReader>(() => new Navigation.NavigationReader(this), LazyThreadSafetyMode.ExecutionAndPublication);
         _outlines = new Lazy<IReadOnlyList<PdfOutlineItem>>(() => _navigation.Value.ReadOutlines(), LazyThreadSafetyMode.ExecutionAndPublication);
+        _embeddedFiles = new Lazy<IReadOnlyList<PdfEmbeddedFile>>(() => Attachments.EmbeddedFileReader.Read(this), LazyThreadSafetyMode.ExecutionAndPublication);
         _formFields = new Lazy<IReadOnlyList<PdfFormField>>(() => Forms.FormReader.Read(this), LazyThreadSafetyMode.ExecutionAndPublication);
         _info = new Lazy<PdfDocumentInfo>(() => new PdfDocumentInfo(_store.Trailer.GetDictionary(PdfName.Info)), LazyThreadSafetyMode.ExecutionAndPublication);
     }
@@ -143,6 +145,42 @@ public sealed class PdfDocument : IDisposable
     /// document has none. Named destinations and GoTo, GoToR, Launch and URI actions are resolved.
     /// </summary>
     public IReadOnlyList<PdfOutlineItem> Outlines => _outlines.Value;
+
+    /// <summary>
+    /// The embedded files (attachments): the entries of the /EmbeddedFiles name tree in name order, then files that
+    /// only the catalog's /AF array lists. Empty if the document has none. File attachment annotations on pages are
+    /// not included.
+    /// </summary>
+    public IReadOnlyList<PdfEmbeddedFile> EmbeddedFiles => _embeddedFiles.Value;
+
+    /// <summary>
+    /// The embedded file whose <see cref="PdfEmbeddedFile.Name"/> or <see cref="PdfEmbeddedFile.FileName"/> is
+    /// <paramref name="name"/>, compared exactly first and then ignoring case; null if there is none.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// var xml = pdf.GetEmbeddedFile("factur-x.xml")?.GetData();
+    /// </code>
+    /// </example>
+    public PdfEmbeddedFile? GetEmbeddedFile(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        var files = _embeddedFiles.Value;
+        return Find(StringComparison.Ordinal) ?? Find(StringComparison.OrdinalIgnoreCase);
+
+        PdfEmbeddedFile? Find(StringComparison comparison)
+        {
+            foreach (var file in files)
+            {
+                if (string.Equals(file.Name, name, comparison) || string.Equals(file.FileName, name, comparison))
+                {
+                    return file;
+                }
+            }
+
+            return null;
+        }
+    }
 
     internal Navigation.NavigationReader Navigation => _navigation.Value;
 

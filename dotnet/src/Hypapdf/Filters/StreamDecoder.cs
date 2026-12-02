@@ -22,8 +22,15 @@ internal static class StreamDecoder
         return MemoryOwnsWholeArray(data, out var array) ? array : data.ToArray();
     }
 
+    /// <summary>Decodes an embedded file stream, which the /EFF crypt filter may encrypt differently from other streams.</summary>
+    public static byte[] DecodeEmbeddedFile(PdfStream stream, ObjectStore? store)
+    {
+        var data = DecodeToMemory(stream, store, isEmbeddedFile: true);
+        return MemoryOwnsWholeArray(data, out var array) ? array : data.ToArray();
+    }
+
     /// <summary>Decodes without a final copy; the result may be a slice of the file or of a larger buffer.</summary>
-    public static ReadOnlyMemory<byte> DecodeToMemory(PdfStream stream, ObjectStore? store)
+    public static ReadOnlyMemory<byte> DecodeToMemory(PdfStream stream, ObjectStore? store, bool isEmbeddedFile = false)
     {
         var options = store?.Options ?? PdfReadOptions.Default;
         var dict = stream.Dictionary;
@@ -34,7 +41,8 @@ internal static class StreamDecoder
             if (!hasCrypt || (cryptFilter is not null && cryptFilter != PdfName.Identity))
             {
                 var isMetadata = dict.IsType(PdfName.Type, PdfName.Metadata);
-                data = security.DecryptStream(data.Span, stream.ObjectNumber, stream.Generation, cryptFilter, isMetadata);
+                isEmbeddedFile |= dict.IsType(PdfName.Type, PdfName.EmbeddedFile);
+                data = security.DecryptStream(data.Span, stream.ObjectNumber, stream.Generation, cryptFilter, isMetadata, isEmbeddedFile);
             }
         }
 
@@ -81,6 +89,11 @@ internal static class StreamDecoder
             byte[]? decrypted = null;
             if (store.Security is { } security && stream.ObjectNumber > 0)
             {
+                if (dict.IsType(PdfName.Type, PdfName.EmbeddedFile))
+                {
+                    return new PooledData(DecodeToMemory(stream, store), rented: false);
+                }
+
                 if (!security.TryDecryptStreamPooled(input.Span, stream.ObjectNumber, stream.Generation, out decrypted, out var length))
                 {
                     return new PooledData(DecodeToMemory(stream, store), rented: false);

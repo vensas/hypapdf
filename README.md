@@ -5,7 +5,7 @@
 # Hypapdf
 
 **Fast, dependency-free PDF reading.** Hypapdf opens PDFs, exposes their structure and metadata, decodes streams and
-extracts text, words and reading order, form fields, images, bookmarks and links. It is safe for untrusted input,
+extracts text, words and reading order, form fields, images, bookmarks, links and embedded files (such as ZUGFeRD and Factur-X invoice XML). It is safe for untrusted input,
 and thread-safe so pages can be read in parallel.
 
 ![.NET 8 | 9 | 10 | 11](https://img.shields.io/badge/.NET-8_%7C_9_%7C_10_%7C_11-512bd4?style=flat-square)
@@ -21,7 +21,7 @@ input treated as hostile.
 
 | Language | Package | Directory | Status |
 | --- | --- | --- | --- |
-| .NET 8, 9, 10, 11 | `Hypapdf` | [`dotnet/`](dotnet/README.md) | Reading: structure, text, layout, forms, images, navigation |
+| .NET 8, 9, 10, 11 | `Hypapdf` | [`dotnet/`](dotnet/README.md) | Reading: structure, text, layout, forms, images, navigation, embedded files |
 
 ## At a glance
 

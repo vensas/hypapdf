@@ -5,9 +5,9 @@ Solution: `src/Hypapdf`, `tests/Hypapdf.Tests`, `tools/Hypapdf.Cli`, `benchmarks
 
 | Path | Contents |
 | --- | --- |
-| `src/Hypapdf` | `Internal/` (lexer, object parser, object store, cross-reference reading and repair), `Objects/` (public object model), `Filters/`, `Security/`, `Fonts/`, `Text/` (content interpreter, text sinks, layout), `Forms/`, `Images/`, `Navigation/` |
+| `src/Hypapdf` | `Internal/` (lexer, object parser, object store, cross-reference reading and repair), `Objects/` (public object model), `Filters/`, `Security/`, `Fonts/`, `Text/` (content interpreter, text sinks, layout), `Forms/`, `Images/`, `Navigation/`, `Attachments/` (embedded files) |
 | `tests/Hypapdf.Tests` | xUnit tests; `TestPdf` builds files with a chosen structure (xref streams, object streams, updates, damage); fixtures come from `../testdata` |
-| `tools/Hypapdf.Cli` | Developer CLI: `text [--layout]`, `info`, `fonts`, `letters`, `content`, `object`, `xobjects`, `fields`, `images`, `outline`, `time`, `interp`, `corpus`, `fuzz` |
+| `tools/Hypapdf.Cli` | Developer CLI: `text [--layout]`, `info`, `fonts`, `letters`, `content`, `object`, `xobjects`, `fields`, `images`, `outline`, `attachments [--extract <dir>]`, `time`, `interp`, `corpus`, `fuzz` |
 | `benchmarks/` | One project per library (`hypapdf`, `pdfpig`, `pdfiumcore`, `docnet`, `itext`, `mupdf`, `pdfsharp`) plus the shared `workload`; `run.sh`, `fetch-corpus.sh`, `Containerfile` (Linux, needed for MuPDF) |
 
 ## Build, Test and Lint

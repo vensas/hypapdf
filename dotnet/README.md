@@ -15,7 +15,8 @@ input treated as hostile.
 ## When to use it
 
 - Index or search PDFs (document stores, RAG pipelines, e-discovery): extract the text of many documents quickly.
-- Read invoices, forms and reports in a web service: text, filled-in form fields, metadata, page geometry.
+- Read invoices, forms and reports in a web service: text, filled-in form fields, metadata, page geometry, and the
+  XML of ZUGFeRD, Factur-X and XRechnung invoices embedded in the PDF.
 - Inspect PDFs: page count, version, encryption, the raw object model and decoded streams.
 
 Hypapdf reads; it does not render, edit or write PDFs, and it does not run OCR on scanned pages.
@@ -75,6 +76,14 @@ foreach (var link in pdf.Pages[0].GetLinks())
     Console.WriteLine($"{link.Bounds}: {link.Uri ?? $"page {link.PageNumber}"}");
 }
 
+// Embedded files, such as the XML of a ZUGFeRD or Factur-X invoice.
+var invoice = pdf.GetEmbeddedFile("factur-x.xml") ?? pdf.GetEmbeddedFile("zugferd-invoice.xml") ?? pdf.GetEmbeddedFile("xrechnung.xml");
+byte[]? xml = invoice?.GetData();
+foreach (var file in pdf.EmbeddedFiles)
+{
+    Console.WriteLine($"{file.FileName} ({file.MimeType}, {file.Relationship}): {file.GetData().Length} bytes");
+}
+
 // Glyphs with their positions in user space (points, origin bottom left).
 foreach (var letter in pdf.Pages[0].GetLetters())
 {
@@ -98,6 +107,7 @@ password). In ASP.NET Core, read an upload with `await PdfDocument.OpenAsync(req
 | Text | Content order with spaces and line breaks from glyph positions; simple fonts (standard encodings, Differences, Adobe Glyph List, built-in Type 1 encodings, Type 3), composite fonts (ToUnicode, embedded and predefined CMaps including Shift JIS, EUC, GBK, Big Five and UHC, embedded TrueType cmap and post tables), vertical writing, Form XObjects, annotation appearances such as filled-in form fields, fake-bold duplicates removed, Latin ligatures expanded |
 | Images | Image XObjects (also inside Form XObjects and annotation appearances) and inline images, with the rectangle each covers on the page, size, colour space, bits per component and format; JPEG and JPEG 2000 data as stored; raw images in gray, RGB, CMYK, indexed and ICC-based spaces and image masks converted to PNG |
 | Navigation | Bookmarks (outline tree) and link annotations with explicit and named destinations (name tree and old-style /Dests), GoTo, GoToR, Launch and URI actions, fit types and coordinates |
+| Embedded files | The /EmbeddedFiles name tree and the catalog's associated files (/AF, PDF/A-3), with file name, description, MIME type, relationship (/AFRelationship), size, dates and checksum; contents decrypted (including the /EFF crypt filter) and decoded. Covers ZUGFeRD, Factur-X and XRechnung invoices |
 | Forms | AcroForm fields with inherited attributes: text, check box, radio group, push button, combo box, list box (multi-select) and signature; full names, values and defaults, options with export values and display texts, flags, tooltips, and each widget's page and rectangle. XFA-only forms are not read |
 | Object model | Dictionaries, arrays, streams, names, strings (PDFDocEncoding, UTF-16, UTF-8), numbers, references; `GetObject`, `Resolve`, `Catalog`, `Trailer` |
 
@@ -111,6 +121,7 @@ password). In ASP.NET Core, read an upload with `await PdfDocument.OpenAsync(req
 | `ExtractText(PdfTextOptions?)` | Text of all pages, separated by `\f`. |
 | `Outlines` | The bookmark tree (`PdfOutlineItem`: `Title`, `PageNumber`, `Uri`, `Destination`, `Children`, `IsOpen`). |
 | `FormFields` | The terminal fields of the interactive form (`PdfFormField`: `FullName`, `Type`, `Value`, `Values`, `IsChecked`, `Options`, `Widgets`, `PageNumber`, flags). |
+| `EmbeddedFiles`, `GetEmbeddedFile(string)` | The embedded files (`PdfEmbeddedFile`: `Name`, `FileName`, `Description`, `MimeType`, `Relationship`, `IsAssociatedWithDocument`, `Size`, `CreationDate`, `ModificationDate`, `Checksum`, `GetData()`); lookup by name or file name, exact first, then ignoring case. `FileName` has no directory part. |
 | `Catalog`, `Trailer`, `GetObject(int)`, `Resolve(PdfObject)` | The object model. |
 | `PdfPage.ExtractText(PdfTextOptions?)`, `GetLetters()` | Text of one page, or every glyph with its position, size and font. |
 | `PdfPage.GetImages(bool includeAnnotations = true)` | The images drawn on the page (`PdfImage`: `Width`, `Height`, `ColorSpace`, `Format`, `Bounds`, `GetEncodedData()`, `ToPng()`). |
@@ -224,6 +235,8 @@ produces garbage (custom encodings without ToUnicode), dot leaders, or annotatio
 - CFF font programs are not parsed for built-in encodings.
 - Images are not decoded from JPEG, JPEG 2000, JBIG2 or CCITT (their bytes are returned as stored), soft masks are
   not applied in `ToPng`, and images that only serve as soft masks are not listed.
+- Embedded files attached to pages as file attachment annotations are not listed; neither are associated files of
+  pages or structure elements. Declared checksums are not verified.
 - Files larger than 2 GB and public-key encryption are not supported.
 
 ## Development

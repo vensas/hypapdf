@@ -36,6 +36,7 @@ public sealed partial class PdfName
     public static readonly PdfName DP = new("DP");
     public static readonly PdfName DW = new("DW");
     public static readonly PdfName EarlyChange = new("EarlyChange");
+    public static readonly PdfName EmbeddedFile = new("EmbeddedFile");
     public static readonly PdfName Encoding = new("Encoding");
     public static readonly PdfName Encrypt = new("Encrypt");
     public static readonly PdfName EncryptMetadata = new("EncryptMetadata");
@@ -132,7 +133,7 @@ public sealed partial class PdfName
         A85, AESV2, AESV3, AHx, ASCII85Decode, ASCIIHexDecode, Author, BaseEncoding, BaseFont, BBox, BitsPerComponent,
         Catalog, CF, CFM, CIDFontType0, CIDFontType2, CIDSystemInfo, CIDToGIDMap, CMapName, Colors, Columns, Contents,
         Count, CreationDate, Creator, CropBox, Crypt, DecodeParms, DescendantFonts, Differences, DP, DW, EarlyChange,
-        Encoding, Encrypt, EncryptMetadata, ExtGState, Extends, Filter, First, FirstChar, Fl, Flags, FlateDecode, Font,
+        EmbeddedFile, Encoding, Encrypt, EncryptMetadata, ExtGState, Extends, Filter, First, FirstChar, Fl, Flags, FlateDecode, Font,
         FontDescriptor, FontFile, FontFile2, FontFile3, FontMatrix, Form, Height, ID, Identity, IdentityH, IdentityV, Image,
         Index, Info, Keywords, Kids, LastChar, Length, LZW, LZWDecode, MacExpertEncoding, MacRomanEncoding, Matrix,
         MediaBox, Metadata, MissingWidth, ModDate, MMType1, N, Name, None, O, ObjStm, OE, Ordering, P, Page, Pages, Parent,

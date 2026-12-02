@@ -185,10 +185,52 @@ def navigation():
     return buf.getvalue()
 
 
-def encrypt(data, algorithm, user, owner):
+INVOICE_XML = b"""<?xml version="1.0" encoding="UTF-8"?>
+<rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100">
+  <rsm:ExchangedDocument><ram:ID xmlns:ram="urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100">RE-2026-0042</ram:ID></rsm:ExchangedDocument>
+</rsm:CrossIndustryInvoice>
+"""
+
+
+def attachments():
+    """An invoice with a ZUGFeRD/Factur-X XML attachment (associated with the catalog, as PDF/A-3 requires) and a plain one."""
+    from datetime import datetime, timezone
+
+    from pypdf.generic import ArrayObject, NameObject, NumberObject, TextStringObject
+
+    buf = io.BytesIO()
+    c = make_canvas(buf)
+    c.setFont("Helvetica", 12)
+    c.drawString(72, 720, "Invoice RE-2026-0042")
+    c.showPage()
+    c.save()
+    writer = PdfWriter(clone_from=PdfReader(io.BytesIO(buf.getvalue())))
+    writer.pages[0].compress_content_streams()
+    invoice = writer.add_attachment("factur-x.xml", INVOICE_XML)
+    invoice.subtype = NameObject("/text/xml")
+    invoice.description = TextStringObject("Factur-X/ZUGFeRD invoice")
+    invoice.associated_file_relationship = NameObject("/Alternative")
+    invoice.size = NumberObject(len(INVOICE_XML))
+    invoice.creation_date = datetime(2026, 12, 1, 9, 30, tzinfo=timezone.utc)
+    invoice.modification_date = datetime(2026, 12, 2, 10, 0, tzinfo=timezone.utc)
+    notes = "Zahlbar innerhalb von 14 Tagen – Grüße".encode("utf-8")
+    writer.add_attachment("Hinweise ü.txt", notes)
+    names = writer.root_object["/Names"]["/EmbeddedFiles"]["/Names"]
+    spec = names[names.index("factur-x.xml") + 1]
+    writer.root_object[NameObject("/AF")] = ArrayObject([spec])
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+def encrypt(data, algorithm, user, owner, embedded_file_filter=None):
     reader = PdfReader(io.BytesIO(data))
     writer = PdfWriter(clone_from=reader)
     writer.encrypt(user_password=user, owner_password=owner, algorithm=algorithm)
+    if embedded_file_filter:
+        from pypdf.generic import NameObject
+
+        writer._encrypt_entry[NameObject("/EFF")] = NameObject(embedded_file_filter)
     out = io.BytesIO()
     writer.write(out)
     return out.getvalue()
@@ -233,6 +275,7 @@ def main():
         "acroform.pdf": form(),
         "images.pdf": images(),
         "navigation.pdf": navigation(),
+        "attachments.pdf": attachments(),
     }
     if len(sys.argv) > 1:
         files["truetype.pdf"] = truetype(sys.argv[1])
@@ -241,6 +284,7 @@ def main():
     for name, algorithm in [("rc4-40", "RC4-40"), ("rc4-128", "RC4-128"), ("aes-128", "AES-128"), ("aes-256", "AES-256"), ("aes-256-r5", "AES-256-R5")]:
         files[f"encrypted-{name}.pdf"] = encrypt(plain, algorithm, "", "owner-secret")
         files[f"encrypted-{name}-password.pdf"] = encrypt(plain, algorithm, "user-secret", "owner-secret")
+    files["encrypted-attachments.pdf"] = encrypt(files["attachments.pdf"], "AES-128", "", "owner-secret", "/StdCF")
     files["compressed.pdf"] = object_streams(plain)
     for name, data in files.items():
         (HERE / name).write_bytes(data)

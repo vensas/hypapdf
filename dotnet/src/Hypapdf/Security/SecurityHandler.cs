@@ -17,14 +17,18 @@ internal sealed class SecurityHandler
     private readonly byte[] _key;
     private readonly CryptMethod _stringMethod;
     private readonly CryptMethod _streamMethod;
+    private readonly CryptMethod _embeddedFileMethod;
+    private readonly bool _embeddedFilesLocked;
     private readonly Dictionary<string, CryptMethod> _filters;
     private readonly bool _encryptMetadata;
 
-    private SecurityHandler(byte[] key, CryptMethod stringMethod, CryptMethod streamMethod, Dictionary<string, CryptMethod> filters, bool encryptMetadata, int permissions)
+    private SecurityHandler(byte[] key, CryptMethod stringMethod, CryptMethod streamMethod, CryptMethod embeddedFileMethod, bool embeddedFilesLocked, Dictionary<string, CryptMethod> filters, bool encryptMetadata, int permissions)
     {
         _key = key;
         _stringMethod = stringMethod;
         _streamMethod = streamMethod;
+        _embeddedFileMethod = embeddedFileMethod;
+        _embeddedFilesLocked = embeddedFilesLocked;
         _filters = filters;
         _encryptMetadata = encryptMetadata;
         Permissions = permissions;
@@ -88,6 +92,7 @@ internal sealed class SecurityHandler
             streamMethod = Lookup(filters, encrypt.GetName(PdfName.StmF));
         }
 
+        var effName = v >= 4 ? encrypt.Get("EFF") as PdfName : null;
         byte[]? key;
         if (r >= 5)
         {
@@ -106,9 +111,12 @@ internal sealed class SecurityHandler
             key = AuthenticateLegacy(password ?? string.Empty, r, keyLength, o, u, p, id, encryptMetadata);
         }
 
+        var embeddedFileMethod = effName is null ? streamMethod : Lookup(filters, effName);
+        var embeddedFilesLocked = false;
         if (key is null && stringMethod == CryptMethod.None && streamMethod == CryptMethod.None && v >= 4)
         {
             key = [];
+            embeddedFilesLocked = embeddedFileMethod != CryptMethod.None;
         }
 
         if (key is null)
@@ -118,20 +126,25 @@ internal sealed class SecurityHandler
                 : "The password is not correct for this document.");
         }
 
-        return new SecurityHandler(key, stringMethod, streamMethod, filters, encryptMetadata, p);
+        return new SecurityHandler(key, stringMethod, streamMethod, embeddedFileMethod, embeddedFilesLocked, filters, encryptMetadata, p);
     }
 
     public byte[] DecryptString(byte[] data, int objectNumber, int generation) =>
         Decrypt(data, objectNumber, generation, _stringMethod);
 
-    public byte[] DecryptStream(ReadOnlySpan<byte> data, int objectNumber, int generation, PdfName? cryptFilter, bool isMetadata)
+    public byte[] DecryptStream(ReadOnlySpan<byte> data, int objectNumber, int generation, PdfName? cryptFilter, bool isMetadata, bool isEmbeddedFile = false)
     {
         if (isMetadata && !_encryptMetadata)
         {
             return data.ToArray();
         }
 
-        var method = cryptFilter is null ? _streamMethod : Lookup(_filters, cryptFilter);
+        var method = cryptFilter is not null ? Lookup(_filters, cryptFilter) : isEmbeddedFile ? _embeddedFileMethod : _streamMethod;
+        if (isEmbeddedFile && _embeddedFilesLocked && method != CryptMethod.None)
+        {
+            throw new PdfEncryptedException("The embedded files are encrypted and need a password (PdfReadOptions.Password).");
+        }
+
         return Decrypt(data, objectNumber, generation, method);
     }
 
