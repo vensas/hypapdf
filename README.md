@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/banner.svg" alt="Hypapdf: fast, dependency-free PDF reading for .NET" width="100%">
+  <img src="docs/assets/banner.svg" alt="hypapdf: fast, dependency-free PDF reading" width="100%">
 </p>
 
 # Hypapdf
