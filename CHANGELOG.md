@@ -14,6 +14,11 @@ All notable changes to Hypapdf are recorded here.
   unencrypted pages does not need raise `PdfEncryptedException` from `GetData()` instead of returning ciphertext.
 - Developer CLI: `attachments <file|dir> [--extract <dir>]`; the fuzz command also reads embedded files.
 
+### Fixed
+
+- An AES-encrypted Flate stream whose padding is damaged no longer throws `CryptographicException`; it is decrypted
+  without removing the padding, as other AES streams already were.
+
 ## 0.2.0 (2026-12-02)
 
 ### Added

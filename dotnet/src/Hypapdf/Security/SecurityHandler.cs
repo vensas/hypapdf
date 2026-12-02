@@ -187,8 +187,18 @@ internal sealed class SecurityHandler
         using (var aes = Aes.Create())
         {
             aes.Key = key;
-            if (aes.TryDecryptCbc(data[16..], data[..16], rented, out length, PaddingMode.PKCS7) ||
-                aes.TryDecryptCbc(data[16..], data[..16], rented, out length, PaddingMode.None))
+            try
+            {
+                if (aes.TryDecryptCbc(data[16..], data[..16], rented, out length, PaddingMode.PKCS7))
+                {
+                    return true;
+                }
+            }
+            catch (CryptographicException)
+            {
+            }
+
+            if (aes.TryDecryptCbc(data[16..], data[..16], rented, out length, PaddingMode.None))
             {
                 return true;
             }
