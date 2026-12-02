@@ -6,6 +6,12 @@ All notable changes to Hypapdf are recorded here.
 
 ### Added
 
+- Files attached to pages: `PdfPage.GetFileAttachments()` reads file attachment annotations (`/Subtype
+  /FileAttachment`) as `PdfFileAttachment` with the page number, the annotation rectangle (`Bounds`), its text
+  (`Contents`) and the attached file as `PdfEmbeddedFile`, so file name, MIME type, metadata and `GetData()` work as for
+  document-level embedded files. Annotations that only refer to an external file are skipped. Over the pdf.js test
+  suite, Hypapdf now finds every embedded file that Poppler's `pdfdetach` lists.
+- `hypapdf-cli attachments` also lists and extracts the files attached to pages, with `page <n>` in the last column.
 - Chinese, Japanese and Korean text from composite fonts without a ToUnicode map: the CIDs of the Adobe-Japan1,
   Adobe-GB1, Adobe-CNS1, Adobe-Korea1 and Adobe-KR collections map to Unicode through Adobe's ToUnicode mapping
   resources (`mapping-resources-pdf`, BSD-3-Clause), where the font has no embedded TrueType cmap that maps the
