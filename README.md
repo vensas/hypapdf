@@ -64,6 +64,7 @@ byte[]? invoiceXml = pdf.ElectronicInvoice?.File?.GetData(); // ZUGFeRD, Factur-
 | `docs/` | [Releasing](docs/releasing.md) |
 | `docs/assets/` | README banner and package icon, and `banner.py`, which generates them |
 | `.factory/` | Configuration of the local software factory: the checks it runs before opening a pull request, the same as CI |
+| `.github/dependabot.yml` | Weekly Dependabot updates for the NuGet packages under `dotnet/` (minor and patch grouped) and the pinned GitHub Actions |
 | `.github/workflows/` | One workflow per implementation, triggered by changes to its own directory or to `testdata/`; `release.yml` publishes release tags |
 
 ## Contributing

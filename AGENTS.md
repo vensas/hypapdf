@@ -19,6 +19,7 @@ figures and limitations. `CHANGELOG.md` records what each version added.
 | `docs/` | `releasing.md` (how to publish a release) |
 | `docs/assets/` | README banner and package icon; regenerate them with `python3 docs/assets/banner.py docs/assets` (Pillow for the PNG) |
 | `.factory/` | `config.json`: the `verify` commands the local software factory runs before it opens a pull request, the same as CI (`work/` is local and not committed) |
+| `.github/dependabot.yml` | Weekly Dependabot updates for the NuGet packages under `dotnet/` (minor and patch grouped) and the pinned GitHub Actions |
 | `.github/workflows/` | One workflow per implementation, triggered by changes to its directory, its workflow or `testdata/` |
 
 ## Core Principles
