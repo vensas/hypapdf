@@ -9,53 +9,81 @@ internal static class PngWriter
     private const long MaxPixels = 64L * 1024 * 1024;
     private static readonly uint[] CrcTable = BuildCrcTable();
 
+    /// <summary>True if <see cref="Encode"/> can convert the image, judged from its dictionary before decoding it.</summary>
+    public static bool CanEncode(PdfImage image, PdfObject? colorSpace, PdfDictionary resources)
+    {
+        if (image.Width <= 0 || image.Height <= 0 || (long)image.Width * image.Height > MaxPixels || image.BitsPerComponent is not (1 or 2 or 4 or 8 or 16))
+        {
+            return false;
+        }
+
+        return image.IsMask || ColorSpaces.PngFamily(colorSpace, resources) switch
+        {
+            "DeviceGray" or "DeviceRGB" or "DeviceCMYK" => true,
+            "Indexed" => image.BitsPerComponent <= 8,
+            _ => false,
+        };
+    }
+
+    /// <summary>The size of the image's samples as the PDF specification defines it: whole bytes per row, times the rows.</summary>
+    public static int SampleBytes(PdfImage image)
+    {
+        var components = image.IsMask ? 1 : image.Components;
+        var bytes = (((long)image.Width * components * image.BitsPerComponent) + 7) / 8 * image.Height;
+        return (int)Math.Min(bytes, int.MaxValue);
+    }
+
     public static byte[]? Encode(PdfImage image, byte[] samples, PdfObject? colorSpace, PdfDictionary resources)
     {
-        int w = image.Width, h = image.Height, bpc = image.BitsPerComponent;
-        if ((long)w * h > MaxPixels || bpc is not (1 or 2 or 4 or 8 or 16))
+        if (!CanEncode(image, colorSpace, resources))
         {
             return null;
         }
 
+        int w = image.Width, h = image.Height, bpc = image.BitsPerComponent;
         var decode = image.Stream.Dictionary.GetArray("Decode");
         var inverted = decode is { Count: >= 2 } && decode.GetNumber(0) > decode.GetNumber(1);
         if (image.IsMask)
         {
-            return Write(w, h, bpc, colorType: 0, Rows(samples, w, h, 1, bpc, invert: inverted), null);
+            return Write(w, h, bpc, colorType: 0, null, z => CopyRows(z, samples, w, h, 1, bpc, inverted));
         }
 
-        var family = ColorSpaces.PngFamily(colorSpace, resources);
-        switch (family)
+        switch (ColorSpaces.PngFamily(colorSpace, resources))
         {
             case "DeviceGray":
-                return Write(w, h, bpc, 0, Rows(samples, w, h, 1, bpc, inverted), null);
+                return Write(w, h, bpc, 0, null, z => CopyRows(z, samples, w, h, 1, bpc, inverted));
             case "DeviceRGB" when bpc is 8 or 16:
-                return Write(w, h, bpc, 2, Rows(samples, w, h, 3, bpc, invert: false), null);
+                return Write(w, h, bpc, 2, null, z => CopyRows(z, samples, w, h, 3, bpc, invert: false));
             case "DeviceRGB":
-                return Write(w, h, 8, 2, Expand(samples, w, h, 3, bpc, ToRgbIdentity), null);
+                return Write(w, h, 8, 2, null, z => ExpandRows(z, samples, w, h, 3, bpc, cmyk: false));
             case "DeviceCMYK":
-                return Write(w, h, 8, 2, Expand(samples, w, h, 4, bpc, CmykToRgb), null);
-            case "Indexed" when bpc <= 8:
+                return Write(w, h, 8, 2, null, z => ExpandRows(z, samples, w, h, 4, bpc, cmyk: true));
+            case "Indexed":
                 var palette = Palette(ColorSpaces.Resolve(colorSpace, resources) as PdfArray, resources);
-                return palette is null ? null : Write(w, h, bpc, 3, Rows(samples, w, h, 1, bpc, invert: false), palette);
+                return palette is null ? null : Write(w, h, bpc, 3, palette, z => CopyRows(z, samples, w, h, 1, bpc, invert: false));
             default:
                 return null;
         }
     }
 
-    private static byte[][] Rows(byte[] samples, int w, int h, int components, int bpc, bool invert)
+    private static void CopyRows(Stream z, byte[] samples, int w, int h, int components, int bpc, bool invert)
     {
         var rowBytes = (int)(((long)w * components * bpc + 7) / 8);
-        var rows = new byte[h][];
+        byte[]? row = null;
         for (var y = 0; y < h; y++)
         {
-            var row = new byte[rowBytes];
+            z.WriteByte(0);
             var start = (long)y * rowBytes;
-            if (start < samples.Length)
+            if (!invert && start + rowBytes <= samples.Length)
             {
-                samples.AsSpan((int)start, (int)Math.Min(rowBytes, samples.Length - start)).CopyTo(row);
+                z.Write(samples, (int)start, rowBytes);
+                continue;
             }
 
+            row ??= new byte[rowBytes];
+            var available = start < samples.Length ? (int)Math.Min(rowBytes, samples.Length - start) : 0;
+            samples.AsSpan((int)Math.Min(start, samples.Length), available).CopyTo(row);
+            row.AsSpan(available).Clear();
             if (invert)
             {
                 for (var i = 0; i < row.Length; i++)
@@ -64,43 +92,45 @@ internal static class PngWriter
                 }
             }
 
-            rows[y] = row;
+            z.Write(row);
         }
-
-        return rows;
     }
 
-    private static byte[][] Expand(byte[] samples, int w, int h, int components, int bpc, Func<double[], (byte R, byte G, byte B)> convert)
+    private static void ExpandRows(Stream z, byte[] samples, int w, int h, int components, int bpc, bool cmyk)
     {
         var rowBytes = (int)(((long)w * components * bpc + 7) / 8);
-        var max = (1 << bpc) - 1;
+        var max = (double)((1 << bpc) - 1);
         var values = new double[components];
-        var rows = new byte[h][];
+        var row = new byte[w * 3];
         for (var y = 0; y < h; y++)
         {
-            var row = new byte[w * 3];
             var bitBase = (long)y * rowBytes * 8;
             for (var x = 0; x < w; x++)
             {
                 for (var c = 0; c < components; c++)
                 {
-                    values[c] = Sample(samples, bitBase + (((long)x * components) + c) * bpc, bpc) / (double)max;
+                    values[c] = Sample(samples, bitBase + (((long)x * components) + c) * bpc, bpc) / max;
                 }
 
-                var (r, g, b) = convert(values);
+                var (r, g, b) = cmyk ? CmykToRgb(values) : ToRgbIdentity(values);
                 row[x * 3] = r;
                 row[(x * 3) + 1] = g;
                 row[(x * 3) + 2] = b;
             }
 
-            rows[y] = row;
+            z.WriteByte(0);
+            z.Write(row);
         }
-
-        return rows;
     }
 
     private static int Sample(byte[] data, long bit, int bpc)
     {
+        if (bpc == 8)
+        {
+            var at = bit >> 3;
+            return at < data.Length ? data[at] : 0;
+        }
+
         if (bpc == 16)
         {
             var at = bit / 8;
@@ -178,9 +208,15 @@ internal static class PngWriter
         return palette;
     }
 
-    private static byte[] Write(int w, int h, int depth, byte colorType, byte[][] rows, byte[]? palette)
+    private static byte[] Write(int w, int h, int depth, byte colorType, byte[]? palette, Action<Stream> writeRows)
     {
-        using var output = new MemoryStream();
+        using var data = new MemoryStream();
+        using (var z = new ZLibStream(data, CompressionLevel.Fastest, leaveOpen: true))
+        {
+            writeRows(z);
+        }
+
+        using var output = new MemoryStream((int)Math.Min(int.MaxValue - 1024, data.Length + (palette?.Length ?? 0) + 64));
         output.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
         var header = new byte[13];
         BinaryPrimitives.WriteInt32BigEndian(header, w);
@@ -193,20 +229,7 @@ internal static class PngWriter
             Chunk(output, "PLTE"u8, palette);
         }
 
-        using (var data = new MemoryStream())
-        {
-            using (var z = new ZLibStream(data, CompressionLevel.Fastest, leaveOpen: true))
-            {
-                foreach (var row in rows)
-                {
-                    z.WriteByte(0);
-                    z.Write(row);
-                }
-            }
-
-            Chunk(output, "IDAT"u8, data.ToArray());
-        }
-
+        Chunk(output, "IDAT"u8, data.GetBuffer().AsSpan(0, (int)data.Length));
         Chunk(output, "IEND"u8, []);
         return output.ToArray();
     }
