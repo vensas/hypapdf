@@ -57,6 +57,13 @@ foreach (var field in pdf.FormFields)
     Console.WriteLine($"{field.FullName} ({field.Type}, page {field.PageNumber}) = {field.Value}");
 }
 
+// Images: JPEG and JPEG 2000 bytes as stored, other images as PNG.
+foreach (var image in pdf.Pages[0].GetImages())
+{
+    var bytes = image.Format == PdfImageFormat.Raw ? image.ToPng() : image.GetEncodedData();
+    if (bytes is not null) File.WriteAllBytes($"image-{image.Name}{image.FileExtension}", bytes);
+}
+
 // Glyphs with their positions in user space (points, origin bottom left).
 foreach (var letter in pdf.Pages[0].GetLetters())
 {
@@ -78,6 +85,7 @@ password). In ASP.NET Core, read an upload with `await PdfDocument.OpenAsync(req
 | Metadata | Document information (title, author, subject, keywords, creator, producer, dates), XMP, version |
 | Layout | Words, lines and blocks with bounding boxes, font and rotation; reading order across columns (recursive XY cut on blocks), text in other directions laid out in its own frame |
 | Text | Content order with spaces and line breaks from glyph positions; simple fonts (standard encodings, Differences, Adobe Glyph List, built-in Type 1 encodings, Type 3), composite fonts (ToUnicode, embedded and predefined CMaps including Shift JIS, EUC, GBK, Big Five and UHC, embedded TrueType cmap and post tables), vertical writing, Form XObjects, annotation appearances such as filled-in form fields, fake-bold duplicates removed, Latin ligatures expanded |
+| Images | Image XObjects (also inside Form XObjects and annotation appearances) and inline images, with the rectangle each covers on the page, size, colour space, bits per component and format; JPEG and JPEG 2000 data as stored; raw images in gray, RGB, CMYK, indexed and ICC-based spaces and image masks converted to PNG |
 | Forms | AcroForm fields with inherited attributes: text, check box, radio group, push button, combo box, list box (multi-select) and signature; full names, values and defaults, options with export values and display texts, flags, tooltips, and each widget's page and rectangle. XFA-only forms are not read |
 | Object model | Dictionaries, arrays, streams, names, strings (PDFDocEncoding, UTF-16, UTF-8), numbers, references; `GetObject`, `Resolve`, `Catalog`, `Trailer` |
 
@@ -91,6 +99,7 @@ password). In ASP.NET Core, read an upload with `await PdfDocument.OpenAsync(req
 | `FormFields` | The terminal fields of the interactive form (`PdfFormField`: `FullName`, `Type`, `Value`, `Values`, `IsChecked`, `Options`, `Widgets`, `PageNumber`, flags). |
 | `Catalog`, `Trailer`, `GetObject(int)`, `Resolve(PdfObject)` | The object model. |
 | `PdfPage.ExtractText(PdfTextOptions?)`, `GetLetters()` | Text of one page, or every glyph with its position, size and font. |
+| `PdfPage.GetImages(bool includeAnnotations = true)` | The images drawn on the page (`PdfImage`: `Width`, `Height`, `ColorSpace`, `Format`, `Bounds`, `GetEncodedData()`, `ToPng()`). |
 | `PdfPage.GetWords(PdfTextOptions?)`, `GetTextBlocks(PdfTextOptions?)` | Words with bounding boxes in content order; blocks of lines of words in reading order. |
 | `PdfPage.MediaBox`, `CropBox`, `Rotation`, `Width`, `Height`, `Resources`, `Dictionary`, `GetContentData()` | Page properties. |
 | `PdfStream.GetData()`, `GetRawData()` | Decoded and raw stream bytes. |
@@ -189,6 +198,8 @@ produces garbage (custom encodings without ToUnicode), dot leaders, or annotatio
   Adobe CJK collections; full CID-to-Unicode tables are not included.
 - Right-to-left text is returned in visual (drawing) order.
 - CFF font programs are not parsed for built-in encodings.
+- Images are not decoded from JPEG, JPEG 2000, JBIG2 or CCITT (their bytes are returned as stored), soft masks are
+  not applied in `ToPng`, and images that only serve as soft masks are not listed.
 - Files larger than 2 GB and public-key encryption are not supported.
 
 ## Development

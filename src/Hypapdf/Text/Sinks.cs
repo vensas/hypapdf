@@ -5,6 +5,14 @@ namespace Hypapdf.Text;
 /// <summary>Builds plain text from glyphs in content order, inserting spaces and line feeds from their positions.</summary>
 internal struct TextSink : IGlyphSink
 {
+    public readonly bool CollectsImages => false;
+
+    public readonly bool CollectsGlyphs => true;
+
+    public readonly void AddImage(PdfImage image)
+    {
+    }
+
     private const int Recent = 256;
     private const int MaxCachedCapacity = 1 << 20;
 
@@ -171,6 +179,14 @@ internal struct TextSink : IGlyphSink
 /// <summary>Collects every glyph as a <see cref="PdfLetter"/>.</summary>
 internal struct LetterSink : IGlyphSink
 {
+    public readonly bool CollectsImages => false;
+
+    public readonly bool CollectsGlyphs => true;
+
+    public readonly void AddImage(PdfImage image)
+    {
+    }
+
     private List<PdfLetter>? _letters;
 
     public readonly IReadOnlyList<PdfLetter> Letters => (IReadOnlyList<PdfLetter>?)_letters ?? [];
@@ -184,7 +200,33 @@ internal struct LetterSink : IGlyphSink
 /// <summary>Discards glyphs; used to measure the interpreter alone.</summary>
 internal struct NullSink : IGlyphSink
 {
+    public readonly bool CollectsImages => false;
+
+    public readonly bool CollectsGlyphs => true;
+
+    public readonly void AddImage(PdfImage image)
+    {
+    }
+
     public int Count;
 
     public void Add(in Glyph glyph) => Count++;
+}
+
+/// <summary>Collects the images drawn on a page; ignores text.</summary>
+internal struct ImageSink : IGlyphSink
+{
+    private List<PdfImage>? _images;
+
+    public readonly bool CollectsImages => true;
+
+    public readonly bool CollectsGlyphs => false;
+
+    public readonly IReadOnlyList<PdfImage> Images => (IReadOnlyList<PdfImage>?)_images ?? [];
+
+    public readonly void Add(in Glyph glyph)
+    {
+    }
+
+    public void AddImage(PdfImage image) => (_images ??= []).Add(image);
 }

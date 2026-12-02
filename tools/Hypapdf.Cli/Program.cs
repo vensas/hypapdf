@@ -229,6 +229,10 @@ switch (args[0])
                     _ = page.GetLetters().Count;
                     _ = page.GetTextBlocks().Count;
                     _ = pdf.FormFields.Count;
+                    foreach (var image in page.GetImages())
+                    {
+                        _ = image.ToPng();
+                    }
                 }
             }
             catch (PdfException)
@@ -295,6 +299,38 @@ switch (args[0])
                 {
                     Console.WriteLine($"{Path.GetFileName(file)}\t{f.FullName}\t{f.Type}\t{f.Value?.Replace('\n', ' ').Replace('\r', ' ')}");
                 }
+            }
+            catch (PdfException)
+            {
+            }
+        }
+
+        return 0;
+    }
+
+    case "images":
+    {
+        var files = Directory.Exists(args[1]) ? Directory.GetFiles(args[1], "*.pdf").Order(StringComparer.Ordinal).ToArray() : [args[1]];
+        foreach (var file in files)
+        {
+            try
+            {
+                using var pdf = PdfDocument.Open(file);
+                var count = 0;
+                var png = 0;
+                foreach (var page in pdf.Pages)
+                {
+                    foreach (var image in page.GetImages())
+                    {
+                        count++;
+                        if (image.Format == PdfImageFormat.Raw && image.ToPng() is not null)
+                        {
+                            png++;
+                        }
+                    }
+                }
+
+                Console.WriteLine($"{Path.GetFileName(file)}\t{count}\t{png}");
             }
             catch (PdfException)
             {

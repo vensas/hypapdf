@@ -32,7 +32,15 @@ internal readonly struct Glyph
 
 internal interface IGlyphSink
 {
+    /// <summary>True if the sink wants images (<see cref="AddImage"/>); otherwise image data is skipped unparsed.</summary>
+    bool CollectsImages { get; }
+
+    /// <summary>True if the sink wants glyphs; otherwise text-showing operators are skipped.</summary>
+    bool CollectsGlyphs { get; }
+
     void Add(in Glyph glyph);
+
+    void AddImage(PdfImage image);
 }
 
 /// <summary>
@@ -295,7 +303,7 @@ internal sealed class ContentInterpreter<TSink>
                 _tlm = Matrix.Identity;
                 return;
             case (byte)'B' when c1 == 'I':
-                SkipInlineImage(ref lexer, data);
+                InlineImage(ref lexer, data, resources, ref sink);
                 return;
             case (byte)'c' when c1 == 'm':
                 if (HasNumbers(6))
@@ -446,7 +454,7 @@ internal sealed class ContentInterpreter<TSink>
 
     private void ShowString(ReadOnlySpan<byte> bytes, ref TSink sink)
     {
-        if (bytes.IsEmpty)
+        if (bytes.IsEmpty || !sink.CollectsGlyphs)
         {
             return;
         }
@@ -528,9 +536,18 @@ internal sealed class ContentInterpreter<TSink>
         }
 
         var xobjectName = _store.Names.InternEscaped(name);
-        if (resources.GetDictionary(PdfName.XObject)?.Get(xobjectName) is PdfStream form && form.Dictionary.IsType(PdfName.Subtype, PdfName.Form))
+        if (resources.GetDictionary(PdfName.XObject)?.Get(xobjectName) is not PdfStream xobject)
         {
-            RunForm(form, resources, Matrix.FromArray(form.Dictionary.GetArray(PdfName.Matrix)).Multiply(_state.Ctm), ref sink, depth);
+            return;
+        }
+
+        if (xobject.Dictionary.IsType(PdfName.Subtype, PdfName.Form))
+        {
+            RunForm(xobject, resources, Matrix.FromArray(xobject.Dictionary.GetArray(PdfName.Matrix)).Multiply(_state.Ctm), ref sink, depth);
+        }
+        else if (sink.CollectsImages && xobject.Dictionary.IsType(PdfName.Subtype, PdfName.Image))
+        {
+            sink.AddImage(new PdfImage(xobject, xobjectName.Value, UnitSquare(_state.Ctm), isInline: false, resources));
         }
     }
 
@@ -588,8 +605,27 @@ internal sealed class ContentInterpreter<TSink>
         }
     }
 
-    private static void SkipInlineImage(ref Lexer lexer, ReadOnlySpan<byte> data)
+    private static PdfRectangle UnitSquare(in Matrix m)
     {
+        var (x1, y1) = m.Transform(0, 0);
+        var (x2, y2) = m.Transform(1, 0);
+        var (x3, y3) = m.Transform(0, 1);
+        var (x4, y4) = m.Transform(1, 1);
+        return new PdfRectangle(
+            Math.Min(Math.Min(x1, x2), Math.Min(x3, x4)),
+            Math.Min(Math.Min(y1, y2), Math.Min(y3, y4)),
+            Math.Max(Math.Max(x1, x2), Math.Max(x3, x4)),
+            Math.Max(Math.Max(y1, y2), Math.Max(y3, y4)));
+    }
+
+    /// <summary>
+    /// Reads an inline image (BI dictionary ID data EI). The data ends at the declared /L length if that is followed by
+    /// EI, otherwise at the first EI that stands alone and is followed by plausible operators.
+    /// </summary>
+    private void InlineImage(ref Lexer lexer, ReadOnlySpan<byte> data, PdfDictionary resources, ref TSink sink)
+    {
+        var dictStart = lexer.Position;
+        int idAt;
         while (true)
         {
             var kind = lexer.Next();
@@ -600,33 +636,142 @@ internal sealed class ContentInterpreter<TSink>
 
             if (kind == TokenKind.Keyword && lexer.Token.SequenceEqual("ID"u8))
             {
+                idAt = lexer.TokenStart;
                 break;
             }
         }
 
-        var pos = lexer.Position + 1;
+        var dataStart = Math.Min(lexer.Position + 1, data.Length);
+        PdfDictionary? dict = null;
+        if (sink.CollectsImages)
+        {
+            dict = InlineDictionary(data[dictStart..idAt]);
+        }
+
+        var declared = dict?.GetInteger("Length", -1) ?? -1;
+        int dataEnd;
+        if (declared >= 0 && dataStart + declared <= data.Length && EiFollows(data, (int)(dataStart + declared)))
+        {
+            dataEnd = (int)(dataStart + declared);
+            lexer.Position = data[dataEnd..].IndexOf("EI"u8) + dataEnd + 2;
+        }
+        else
+        {
+            dataEnd = FindInlineEnd(data, dataStart, out var next);
+            lexer.Position = next;
+        }
+
+        if (dict is not null)
+        {
+            var stream = new PdfStream(dict, data[dataStart..dataEnd].ToArray(), 0, 0, _store);
+            sink.AddImage(new PdfImage(stream, null, UnitSquare(_state.Ctm), isInline: true, resources));
+        }
+    }
+
+    private static bool EiFollows(ReadOnlySpan<byte> data, int pos)
+    {
+        while (pos < data.Length && Chars.IsWhitespace(data[pos]))
+        {
+            pos++;
+        }
+
+        return data[pos..].StartsWith("EI"u8) && (pos + 2 >= data.Length || !Chars.IsRegular(data[pos + 2]));
+    }
+
+    private static int FindInlineEnd(ReadOnlySpan<byte> data, int start, out int next)
+    {
+        var pos = start;
         while (pos < data.Length)
         {
             var at = data[pos..].IndexOf("EI"u8);
             if (at < 0)
             {
-                lexer.Position = data.Length;
-                return;
+                break;
             }
 
             pos += at;
-            var before = data[pos - 1];
             var afterOk = pos + 2 >= data.Length || Chars.IsWhitespace(data[pos + 2]);
-            if (Chars.IsWhitespace(before) && afterOk && LooksLikeOperators(data[(pos + 2)..]))
+            if (pos > start && Chars.IsWhitespace(data[pos - 1]) && afterOk && LooksLikeOperators(data[(pos + 2)..]))
             {
-                lexer.Position = pos + 2;
-                return;
+                next = pos + 2;
+                return pos - 1;
             }
 
             pos += 2;
         }
 
-        lexer.Position = data.Length;
+        next = data.Length;
+        return data.Length;
+    }
+
+    private PdfDictionary InlineDictionary(ReadOnlySpan<byte> source)
+    {
+        var reader = new ObjectReader(source, 0, _store.Names, _store);
+        var keys = new List<PdfName>();
+        var values = new List<PdfObject>();
+        while (reader.ReadObject() is PdfName key)
+        {
+            if (reader.ReadObject() is not { } value)
+            {
+                break;
+            }
+
+            keys.Add(_store.Names.Intern(InlineKey(key.Value)));
+            values.Add(ExpandInlineValue(value));
+        }
+
+        return new PdfDictionary([.. keys], [.. values], _store);
+    }
+
+    private static string InlineKey(string key) => key switch
+    {
+        "BPC" => "BitsPerComponent",
+        "CS" => "ColorSpace",
+        "D" => "Decode",
+        "DP" => "DecodeParms",
+        "F" => "Filter",
+        "H" => "Height",
+        "IM" => "ImageMask",
+        "I" => "Interpolate",
+        "W" => "Width",
+        "L" => "Length",
+        _ => key,
+    };
+
+    private PdfObject ExpandInlineValue(PdfObject value)
+    {
+        if (value is PdfName name)
+        {
+            var expanded = name.Value switch
+            {
+                "G" => "DeviceGray",
+                "RGB" => "DeviceRGB",
+                "CMYK" => "DeviceCMYK",
+                "I" => "Indexed",
+                "AHx" => "ASCIIHexDecode",
+                "A85" => "ASCII85Decode",
+                "LZW" => "LZWDecode",
+                "Fl" => "FlateDecode",
+                "RL" => "RunLengthDecode",
+                "CCF" => "CCITTFaxDecode",
+                "DCT" => "DCTDecode",
+                _ => null,
+            };
+            return expanded is null ? name : _store.Names.Intern(expanded);
+        }
+
+        if (value is PdfArray array)
+        {
+            var items = new PdfObject[array.Count];
+            for (var i = 0; i < items.Length; i++)
+            {
+                items[i] = ExpandInlineValue(array[i]);
+            }
+
+            return new PdfArray(items, _store);
+        }
+
+        return value;
     }
 
     private static bool LooksLikeOperators(ReadOnlySpan<byte> rest)

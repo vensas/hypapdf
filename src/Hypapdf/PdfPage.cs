@@ -124,6 +124,27 @@ public sealed class PdfPage
     /// <exception cref="PdfFormatException">A content stream cannot be decoded.</exception>
     public IReadOnlyList<PdfTextBlock> GetTextBlocks(PdfTextOptions? options = null) => LayoutEngine.Build([.. GetWords(options)]);
 
+    /// <summary>
+    /// The images the page draws, in content order: image XObjects (also inside Form XObjects) and inline images,
+    /// each with the rectangle it covers, followed by the images in visible annotation appearances (stamps, signatures)
+    /// unless <paramref name="includeAnnotations"/> is false. An image drawn twice is listed twice; images that only serve
+    /// as soft masks are not listed.
+    /// </summary>
+    /// <exception cref="PdfFormatException">A content stream cannot be decoded.</exception>
+    public IReadOnlyList<PdfImage> GetImages(bool includeAnnotations = true)
+    {
+        using var data = ContentData();
+        var sink = new ImageSink();
+        var interpreter = new ContentInterpreter<ImageSink>(_document);
+        interpreter.Run(data.Memory, Resources, ref sink);
+        if (includeAnnotations)
+        {
+            RunAnnotations(interpreter, ref sink);
+        }
+
+        return sink.Images;
+    }
+
     /// <summary>Every glyph drawn on the page, in content order, with its position in user space.</summary>
     /// <exception cref="PdfFormatException">A content stream cannot be decoded.</exception>
     public IReadOnlyList<PdfLetter> GetLetters()

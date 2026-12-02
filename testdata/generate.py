@@ -139,6 +139,30 @@ def form():
     return out.getvalue()
 
 
+def images():
+    """A JPEG, an RGB and a gray image drawn as XObjects, and a small inline image."""
+    from PIL import Image
+    from reportlab.lib.utils import ImageReader
+
+    rgb = Image.new("RGB", (4, 3))
+    rgb.putdata([(255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 255)] * 3)
+    gray = Image.new("L", (2, 2))
+    gray.putdata([0, 85, 170, 255])
+    photo = Image.new("RGB", (16, 8), (200, 100, 50))
+    jpeg = io.BytesIO()
+    photo.save(jpeg, "JPEG", quality=90)
+    jpeg.seek(0)
+    buf = io.BytesIO()
+    c = make_canvas(buf)
+    c.drawImage(ImageReader(rgb), 72, 600, width=40, height=30)
+    c.drawImage(ImageReader(gray), 200, 600, width=20, height=20)
+    c.drawImage(ImageReader(jpeg), 300, 600, width=160, height=80)
+    c.drawInlineImage(gray, 72, 500, width=10, height=10)
+    c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
 def encrypt(data, algorithm, user, owner):
     reader = PdfReader(io.BytesIO(data))
     writer = PdfWriter(clone_from=reader)
@@ -185,6 +209,7 @@ def main():
         "many-pages.pdf": many_pages(),
         "form-xobject.pdf": form_xobject(),
         "acroform.pdf": form(),
+        "images.pdf": images(),
     }
     if len(sys.argv) > 1:
         files["truetype.pdf"] = truetype(sys.argv[1])

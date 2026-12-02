@@ -5,6 +5,14 @@ namespace Hypapdf.Text;
 /// <summary>Groups glyphs into words in content order: a word ends at whitespace, a gap, a jump back or a new line.</summary>
 internal struct WordSink : IGlyphSink
 {
+    public readonly bool CollectsImages => false;
+
+    public readonly bool CollectsGlyphs => true;
+
+    public readonly void AddImage(PdfImage image)
+    {
+    }
+
     private const int DuplicateWindow = 64;
 
     private readonly double _wordGap;

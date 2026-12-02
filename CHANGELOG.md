@@ -34,6 +34,9 @@ First version.
   multi-column text. Font ascent and descent come from the font descriptor.
 - Forms: `PdfDocument.FormFields` reads the AcroForm field tree (`PdfFormField`, `PdfFormFieldType`, `PdfFormOption`,
   `PdfFormWidget`): full names, types, values and defaults, options, flags, tooltips and widget pages and rectangles.
+- Images: `PdfPage.GetImages` lists image XObjects, inline images and images in annotation appearances as `PdfImage`
+  (size, colour space, bits per component, `PdfImageFormat`, bounds on the page), with `GetEncodedData` (JPEG and
+  JPEG 2000 as stored) and `ToPng` for raw images in gray, RGB, CMYK, indexed and ICC-based spaces and image masks.
 - Limits for untrusted input: `PdfReadOptions.MaxDecodedStreamBytes`, `MaxObjects` and `MaxFormDepth`; errors are
   reported as `PdfFormatException` and `PdfEncryptedException`.
 - Benchmarks against PdfPig, PDFium (PDFiumCore and Docnet.Core), iText, MuPDF.NET and PDFsharp on macOS and in a

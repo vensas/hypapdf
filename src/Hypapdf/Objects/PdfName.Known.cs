@@ -54,6 +54,7 @@ public sealed partial class PdfName
     public static readonly PdfName FontFile3 = new("FontFile3");
     public static readonly PdfName FontMatrix = new("FontMatrix");
     public static readonly PdfName Form = new("Form");
+    public static readonly PdfName Height = new("Height");
     public static readonly PdfName ID = new("ID");
     public static readonly PdfName Identity = new("Identity");
     public static readonly PdfName IdentityH = new("Identity-H");
@@ -117,6 +118,7 @@ public sealed partial class PdfName
     public static readonly PdfName V = new("V");
     public static readonly PdfName Version = new("Version");
     public static readonly PdfName W = new("W");
+    public static readonly PdfName Width = new("Width");
     public static readonly PdfName Widths = new("Widths");
     public static readonly PdfName WinAnsiEncoding = new("WinAnsiEncoding");
     public static readonly PdfName WMode = new("WMode");
@@ -131,11 +133,11 @@ public sealed partial class PdfName
         Catalog, CF, CFM, CIDFontType0, CIDFontType2, CIDSystemInfo, CIDToGIDMap, CMapName, Colors, Columns, Contents,
         Count, CreationDate, Creator, CropBox, Crypt, DecodeParms, DescendantFonts, Differences, DP, DW, EarlyChange,
         Encoding, Encrypt, EncryptMetadata, ExtGState, Extends, Filter, First, FirstChar, Fl, Flags, FlateDecode, Font,
-        FontDescriptor, FontFile, FontFile2, FontFile3, FontMatrix, Form, ID, Identity, IdentityH, IdentityV, Image,
+        FontDescriptor, FontFile, FontFile2, FontFile3, FontMatrix, Form, Height, ID, Identity, IdentityH, IdentityV, Image,
         Index, Info, Keywords, Kids, LastChar, Length, LZW, LZWDecode, MacExpertEncoding, MacRomanEncoding, Matrix,
         MediaBox, Metadata, MissingWidth, ModDate, MMType1, N, Name, None, O, ObjStm, OE, Ordering, P, Page, Pages, Parent,
         Perms, Predictor, Prev, Producer, R, Registry, Resources, RL, Root, Rotate, RunLengthDecode, Size,
         StandardEncoding, StdCF, StmF, StrF, Subject, Subtype, Title, ToUnicode, TrueType, Type, Type0, Type1, Type3, U,
-        UE, UseCMap, V, Version, W, Widths, WinAnsiEncoding, WMode, XObject, XRef, XRefStm,
+        UE, UseCMap, V, Version, W, Width, Widths, WinAnsiEncoding, WMode, XObject, XRef, XRefStm,
     ];
 }
