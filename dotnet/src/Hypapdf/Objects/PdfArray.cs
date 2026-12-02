@@ -29,8 +29,11 @@ public sealed class PdfArray : PdfObject, IReadOnlyList<PdfObject>
 
     internal ReadOnlySpan<PdfObject> Items => _items;
 
-    /// <summary>The entry at <paramref name="index"/> with references resolved; <see cref="PdfNull"/> if a reference is dangling.</summary>
-    public PdfObject Get(int index) => Resolve(_items[index]);
+    /// <summary>
+    /// The entry at <paramref name="index"/> with references resolved; <see cref="PdfNull"/> if a reference is dangling
+    /// or <paramref name="index"/> is outside the array, so a damaged file with a short array reads as a missing entry.
+    /// </summary>
+    public PdfObject Get(int index) => (uint)index < (uint)_items.Length ? Resolve(_items[index]) : PdfNull.Instance;
 
     /// <summary>The numeric value of the entry at <paramref name="index"/>, or <paramref name="fallback"/> if it is not a number.</summary>
     public double GetNumber(int index, double fallback = 0)

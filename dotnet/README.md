@@ -249,7 +249,7 @@ and every page of an untagged document, are laid out exactly as with `ReadingOrd
 | `PdfDocument.GetObject(int)`, `Resolve(PdfObject)` | An indirect object by number (null if missing), and a reference resolved (other objects unchanged). |
 | `PdfObject` | The base class: `Kind` (`PdfObjectKind`: `Null`, `Boolean`, `Integer`, `Real`, `String`, `Name`, `Array`, `Dictionary`, `Stream`, `Reference`), `IsNumber`, `NumberValue`. |
 | `PdfDictionary` | `Count`, `Keys`, `ContainsKey`; `GetRaw` (as stored) and the resolving getters `Get`, `GetDictionary`, `GetArray`, `GetStream`, `GetName`, `GetText`, `GetNumber`, `GetInteger`, `GetBoolean`; enumerable as key-value pairs. |
-| `PdfArray` | `Count`, the indexer (as stored), `Get` (resolved), `GetNumber`, `ToNumbers`; enumerable. |
+| `PdfArray` | `Count`, the indexer (as stored), `Get` (resolved; `PdfNull` outside the array), `GetNumber`, `ToNumbers`; enumerable. |
 | `PdfStream` | `Dictionary`, `ObjectNumber`, `Generation`, `GetData()` (decrypted and decoded up to an image filter), `GetRawData()` (as stored). |
 | `PdfString` | `Bytes` (decrypted), `Text` (PDFDocEncoding, UTF-16 or UTF-8), `IsHex`. |
 | `PdfName` | `Value` (without the slash, escapes decoded); compared by value with `==`. Common names are static fields, such as `PdfName.Type`. |
