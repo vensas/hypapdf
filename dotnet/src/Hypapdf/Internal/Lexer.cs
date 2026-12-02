@@ -310,6 +310,13 @@ internal ref struct Lexer
         }
 
         var result = new byte[raw.Length];
+        var n = DecodeLiteral(raw, result);
+        return n == result.Length ? result : result.AsSpan(0, n).ToArray();
+    }
+
+    /// <summary>Decodes a literal string body into <paramref name="result"/>, which must be at least as long as <paramref name="raw"/>; returns the decoded length.</summary>
+    public static int DecodeLiteral(ReadOnlySpan<byte> raw, Span<byte> result)
+    {
         var n = 0;
         for (var i = 0; i < raw.Length; i++)
         {
@@ -371,7 +378,7 @@ internal ref struct Lexer
             }
         }
 
-        return n == result.Length ? result : result.AsSpan(0, n).ToArray();
+        return n;
     }
 
     public static byte[] DecodeHex(ReadOnlySpan<byte> raw)

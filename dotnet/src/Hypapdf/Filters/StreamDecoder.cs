@@ -9,6 +9,15 @@ internal static class StreamDecoder
 {
     public static byte[] Decode(PdfStream stream, ObjectStore? store)
     {
+        if (store is not null)
+        {
+            using var pooled = DecodePooled(stream, store);
+            if (pooled.IsRented)
+            {
+                return pooled.Memory.ToArray();
+            }
+        }
+
         var data = DecodeToMemory(stream, store);
         return MemoryOwnsWholeArray(data, out var array) ? array : data.ToArray();
     }
@@ -107,6 +116,22 @@ internal static class StreamDecoder
         {
             case "FlateDecode":
             case "Fl":
+                if (parms is not null && Predictor.IsActive(parms))
+                {
+                    var inflated = Flate.Decode(data, max, ArrayPool<byte>.Shared);
+                    try
+                    {
+                        return Predictor.Apply(inflated, parms, max);
+                    }
+                    finally
+                    {
+                        if (MemoryMarshal.TryGetArray(inflated, out var segment) && segment.Array is { Length: > 0 } rented)
+                        {
+                            ArrayPool<byte>.Shared.Return(rented);
+                        }
+                    }
+                }
+
                 decoded = Flate.Decode(data, max);
                 break;
             case "LZWDecode":
@@ -166,6 +191,8 @@ internal static class StreamDecoder
 internal readonly struct PooledData(ReadOnlyMemory<byte> memory, bool rented) : IDisposable
 {
     public ReadOnlyMemory<byte> Memory { get; } = memory;
+
+    public bool IsRented => rented;
 
     public void Dispose()
     {

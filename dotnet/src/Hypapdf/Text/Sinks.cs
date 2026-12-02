@@ -19,6 +19,9 @@ internal struct TextSink : IGlyphSink
     [ThreadStatic]
     private static StringBuilder? t_builder;
 
+    [ThreadStatic]
+    private static RecentGlyph[]? t_recent;
+
     private readonly StringBuilder _text;
     private readonly double _wordGap;
     private readonly double _lineGap;
@@ -37,7 +40,11 @@ internal struct TextSink : IGlyphSink
         _text.Clear();
         _wordGap = options.WordGapRatio;
         _lineGap = options.LineGapRatio;
-        _recent = options.RemoveDuplicateGlyphs ? new RecentGlyph[Recent] : null;
+        _recent = options.RemoveDuplicateGlyphs ? t_recent ?? new RecentGlyph[Recent] : null;
+        if (_recent is not null)
+        {
+            t_recent = null;
+        }
         _duplicateOf = -1;
     }
 
@@ -100,6 +107,11 @@ internal struct TextSink : IGlyphSink
         if (_text.Capacity <= MaxCachedCapacity)
         {
             t_builder = _text;
+        }
+
+        if (_recent is not null)
+        {
+            t_recent = _recent;
         }
 
         return text;

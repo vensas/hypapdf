@@ -32,7 +32,7 @@ internal sealed partial class ObjectStore
 
     private bool LoadXrefChain(long start)
     {
-        var builder = new XrefBuilder(Options.MaxObjects);
+        var builder = new XrefBuilder(Options.MaxObjects, _data.Length);
         var visited = new HashSet<long>();
         var offset = start;
         PdfDictionary? newest = null;
@@ -60,7 +60,7 @@ internal sealed partial class ObjectStore
             return false;
         }
 
-        _table = new Table(builder.ToArray());
+        _table = builder.ToTable();
         Trailer = MergeTrailers(trailers);
         return true;
     }
@@ -109,56 +109,15 @@ internal sealed partial class ObjectStore
         return ReadXrefStream(offset, builder);
     }
 
+    /// <summary>
+    /// Reads a classic table section. The rows are read twice, first to find and validate the trailer and then into
+    /// the builder, so that a hybrid file's cross-reference stream is applied before them without buffering the rows.
+    /// </summary>
     private PdfDictionary? ReadTable(ref Lexer lexer, XrefBuilder builder)
     {
         var data = _data.Span;
-        var pending = new List<(int Number, XrefEntry Entry)>();
-        while (true)
-        {
-            lexer.SkipWhitespace();
-            if (lexer.Position >= data.Length || data[lexer.Position..].StartsWith("trailer"u8))
-            {
-                break;
-            }
-
-            var first = lexer.ReadUnsigned();
-            var count = lexer.ReadUnsigned();
-            if (first < 0 || count < 0 || first + count > Options.MaxObjects)
-            {
-                break;
-            }
-
-            for (var i = 0; i < count; i++)
-            {
-                var entryOffset = lexer.ReadUnsigned();
-                var generation = lexer.ReadUnsigned();
-                lexer.SkipWhitespace();
-                if (entryOffset < 0 || generation < 0 || lexer.Position >= data.Length)
-                {
-                    return null;
-                }
-
-                var type = data[lexer.Position++];
-                if (type is not ((byte)'n' or (byte)'f'))
-                {
-                    return null;
-                }
-
-                if (i == 0 && first == 1 && type == 'f' && entryOffset == 0 && generation == 65535)
-                {
-                    first = 0;
-                }
-
-                pending.Add(((int)(first + i), new XrefEntry
-                {
-                    Offset = entryOffset,
-                    Generation = (int)Math.Min(generation, int.MaxValue),
-                    Type = type == 'n' ? XrefType.InFile : XrefType.Free,
-                }));
-            }
-        }
-
-        if (!data[lexer.Position..].StartsWith("trailer"u8))
+        var rowsStart = lexer.Position;
+        if (!ReadRows(ref lexer, null) || !data[lexer.Position..].StartsWith("trailer"u8))
         {
             return null;
         }
@@ -169,22 +128,116 @@ internal sealed partial class ObjectStore
             return null;
         }
 
+        builder.Reserve(trailer.GetInteger(PdfName.Size, 0));
         if (trailer.Get(PdfName.XRefStm) is PdfInteger hybrid)
         {
             ReadXrefStream(hybrid.Value, builder);
         }
 
-        foreach (var (number, entry) in pending)
+        lexer.Position = rowsStart;
+        ReadRows(ref lexer, builder);
+        return trailer;
+    }
+
+    /// <summary>Reads the subsections of a table up to its trailer, into <paramref name="builder"/> unless it is null; false if a row is damaged.</summary>
+    private bool ReadRows(ref Lexer lexer, XrefBuilder? builder)
+    {
+        var data = _data.Span;
+        while (true)
         {
-            if (number == 0 && entry.Type == XrefType.InFile)
+            lexer.SkipWhitespace();
+            if (lexer.Position >= data.Length || data[lexer.Position..].StartsWith("trailer"u8))
             {
-                continue;
+                return true;
             }
 
-            builder.Set(number, entry);
+            var first = lexer.ReadUnsigned();
+            var count = lexer.ReadUnsigned();
+            if (first < 0 || count < 0 || first + count > Options.MaxObjects)
+            {
+                return true;
+            }
+
+            for (var i = 0; i < count; i++)
+            {
+                lexer.SkipWhitespace();
+                if (!TryReadFixedRow(data, lexer.Position, out var entryOffset, out var generation, out var type))
+                {
+                    entryOffset = lexer.ReadUnsigned();
+                    generation = lexer.ReadUnsigned();
+                    lexer.SkipWhitespace();
+                    if (entryOffset < 0 || generation < 0 || lexer.Position >= data.Length)
+                    {
+                        return false;
+                    }
+
+                    type = data[lexer.Position++];
+                    if (type is not ((byte)'n' or (byte)'f'))
+                    {
+                        return false;
+                    }
+                }
+                else
+                {
+                    lexer.Position += 18;
+                }
+
+                if (i == 0 && first == 1 && type == 'f' && entryOffset == 0 && generation == 65535)
+                {
+                    first = 0;
+                }
+
+                var number = (int)(first + i);
+                if (builder is null || (number == 0 && type == 'n'))
+                {
+                    continue;
+                }
+
+                builder.Set(number, type == 'n' ? XrefEntry.InFile(entryOffset) : XrefEntry.Free);
+            }
+        }
+    }
+
+    /// <summary>A row in the standard form <c>nnnnnnnnnn ggggg n</c>, followed by whitespace.</summary>
+    private static bool TryReadFixedRow(ReadOnlySpan<byte> data, int pos, out long offset, out long generation, out byte type)
+    {
+        offset = 0;
+        generation = 0;
+        type = 0;
+        if (pos + 19 > data.Length || data[pos + 10] != ' ' || data[pos + 16] != ' ' || !Chars.IsWhitespace(data[pos + 18]))
+        {
+            return false;
         }
 
-        return trailer;
+        type = data[pos + 17];
+        if (type is not ((byte)'n' or (byte)'f'))
+        {
+            return false;
+        }
+
+        for (var i = 0; i < 10; i++)
+        {
+            var d = (uint)(data[pos + i] - '0');
+            if (d > 9)
+            {
+                return false;
+            }
+
+            offset = (offset * 10) + d;
+        }
+
+        for (var i = 11; i < 16; i++)
+        {
+            var d = (uint)(data[pos + i] - '0');
+            if (d > 9)
+            {
+                return false;
+            }
+
+            generation = (generation * 10) + d;
+        }
+
+        return true;
     }
 
     private PdfDictionary? ReadXrefStream(long offset, XrefBuilder builder)
@@ -210,6 +263,7 @@ internal sealed partial class ObjectStore
         }
 
         var size = dict.GetInteger(PdfName.Size, 0);
+        builder.Reserve(size);
         var index = dict.GetArray(PdfName.Index);
         var ranges = new List<(long First, long Count)>();
         if (index is not null && index.Count >= 2)
@@ -241,9 +295,9 @@ internal sealed partial class ObjectStore
                 var f3 = ReadField(bytes, pos + w0 + w1, w2);
                 var entry = type switch
                 {
-                    0 => new XrefEntry { Type = XrefType.Free },
-                    1 => new XrefEntry { Type = XrefType.InFile, Offset = f2, Generation = (int)Math.Min(f3, int.MaxValue) },
-                    2 => new XrefEntry { Type = XrefType.InStream, StreamNumber = (int)Math.Min(f2, int.MaxValue), Offset = f3 },
+                    0 => XrefEntry.Free,
+                    1 => XrefEntry.InFile(f2),
+                    2 => XrefEntry.InStream(f2, f3),
                     _ => default,
                 };
                 if (entry.Type != XrefType.Unset && !(first + i == 0 && entry.Type != XrefType.Free))
@@ -292,7 +346,7 @@ internal sealed partial class ObjectStore
     private void RepairLocked()
     {
         var data = _data.Span;
-        var builder = new XrefBuilder(Options.MaxObjects);
+        var builder = new XrefBuilder(Options.MaxObjects, data.Length);
         var found = new Dictionary<int, long>();
         var pos = 0;
         while (pos < data.Length)
@@ -320,12 +374,12 @@ internal sealed partial class ObjectStore
 
         foreach (var (number, offset) in found)
         {
-            builder.Set(number, new XrefEntry { Type = XrefType.InFile, Offset = offset });
+            builder.Set(number, XrefEntry.InFile(offset));
         }
 
-        _table = new Table(builder.ToArray());
+        _table = builder.ToTable();
         AddObjectStreamEntries(builder, found);
-        _table = new Table(builder.ToArray());
+        _table = builder.ToTable();
 
         var trailer = FindTrailer(data);
         if (trailer is not null)
@@ -402,7 +456,7 @@ internal sealed partial class ObjectStore
             {
                 if (!found.ContainsKey(os.Numbers[i]) && os.Numbers[i] < Options.MaxObjects)
                 {
-                    builder.Set(os.Numbers[i], new XrefEntry { Type = XrefType.InStream, StreamNumber = number, Offset = i });
+                    builder.Set(os.Numbers[i], XrefEntry.InStream(number, i));
                 }
             }
         }
@@ -429,7 +483,7 @@ internal sealed partial class ObjectStore
             }
         }
 
-        var entries = _table.Entries;
+        var entries = _table.Entries.AsSpan(0, _table.Count);
         if (best is null)
         {
             for (var i = entries.Length - 1; i > 0 && best is null; i--)
@@ -527,10 +581,23 @@ internal sealed partial class ObjectStore
         return i + 1;
     }
 
-    private sealed class XrefBuilder(int maxObjects)
+    /// <summary>
+    /// Collects entries, the first one set for a number winning (sections are read newest first). The size declared by
+    /// a trailer presizes the array, capped by the file length so that a forged /Size cannot force a large allocation.
+    /// </summary>
+    private sealed class XrefBuilder(int maxObjects, int fileLength)
     {
-        private XrefEntry[] _entries = new XrefEntry[64];
+        private XrefEntry[] _entries = [];
         private int _count;
+
+        public void Reserve(long size)
+        {
+            var target = (int)Math.Min(Math.Min(size, maxObjects), (fileLength / 8) + 64);
+            if (target > _entries.Length)
+            {
+                Array.Resize(ref _entries, target);
+            }
+        }
 
         public void Set(int number, XrefEntry entry)
         {
@@ -541,7 +608,7 @@ internal sealed partial class ObjectStore
 
             if (number >= _entries.Length)
             {
-                Array.Resize(ref _entries, Math.Min(maxObjects, Math.Max(number + 1, _entries.Length * 2)));
+                Array.Resize(ref _entries, Math.Min(maxObjects, Math.Max(Math.Max(number + 1, 64), _entries.Length * 2)));
             }
 
             if (_entries[number].Type == XrefType.Unset)
@@ -552,6 +619,7 @@ internal sealed partial class ObjectStore
             _count = Math.Max(_count, number + 1);
         }
 
-        public XrefEntry[] ToArray() => _entries.AsSpan(0, _count).ToArray();
+        /// <summary>A table over the entries; the builder must not be changed afterwards unless a new table is made.</summary>
+        public Table ToTable() => new(_entries, _count);
     }
 }

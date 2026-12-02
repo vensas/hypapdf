@@ -158,4 +158,78 @@ public class TextTests
         Assert.Equal(104, field.Y, 3);
         Assert.Equal(16, field.FontSize, 3);
     }
+
+    [Fact]
+    public void AnnotationsReadForTextAreNotKeptInTheObjectCache()
+    {
+        var pdf = TestPdf.WithPages("BT /F1 12 Tf 72 720 Td (Page text) Tj ET");
+        pdf.Add(10, "<< /Type /Page /Parent 2 0 R /Contents 11 0 R /Annots [30 0 R 31 0 R] >>");
+        pdf.Add(30, "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /A << /S /URI /URI (https://example.org) >> >>");
+        pdf.Add(31, "<< /Type /Annot /Subtype /Widget /Rect [100 100 300 120] /AP << /N 40 0 R >> >>");
+        pdf.AddStream(40, "/Type /XObject /Subtype /Form /BBox [0 0 100 10] /Resources << /Font << /F1 3 0 R >> >>", TestPdf.Ascii("BT /F1 8 Tf 2 2 Td (Field value) Tj ET"));
+        using var doc = PdfDocument.Open(pdf.Build());
+        Assert.Equal("Page text\nField value", doc.Pages[0].ExtractText());
+        Assert.False(doc.Store.IsCached(30));
+        Assert.False(doc.Store.IsCached(31));
+        Assert.True(doc.Store.IsCached(40));
+        Assert.Equal("Page text\nField value", doc.Pages[0].ExtractText());
+        Assert.IsType<PdfDictionary>(doc.GetObject(30));
+        Assert.True(doc.Store.IsCached(30));
+        Assert.Equal("Page text\nField value", doc.Pages[0].ExtractText());
+        Assert.Equal("https://example.org", Assert.Single(doc.Pages[0].GetLinks()).Uri);
+    }
+
+    [Fact]
+    public void ReusedInterpreterResolvesFontsOfTheNewDocument()
+    {
+        var first = TestPdf.WithPages("BT /F1 12 Tf 72 720 Td (AB) Tj ET").Build();
+        var second = TestPdf.WithPages("BT /F1 12 Tf 72 720 Td (AB) Tj ET")
+            .Add(3, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding << /Differences [65 /X /Y] >> >>")
+            .Build();
+        using (var a = PdfDocument.Open(first))
+        {
+            Assert.Equal("AB", a.Pages[0].ExtractText());
+        }
+
+        using var b = PdfDocument.Open(second);
+        Assert.Equal("XY", b.Pages[0].ExtractText());
+    }
+
+    [Fact]
+    public void ExtractedDocumentCanBeCollected()
+    {
+        var weak = ExtractAndForget();
+        for (var i = 0; i < 3 && weak.IsAlive; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        Assert.False(weak.IsAlive);
+    }
+
+    [Fact]
+    public void NestedFormsReuseOperandBuffers()
+    {
+        var pdf = new TestPdf();
+        pdf.Add(1, "<< /Type /Catalog /Pages 2 0 R >>");
+        pdf.Add(2, "<< /Type /Pages /Kids [10 0 R] /Count 1 /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> /XObject << /A 30 0 R /B 31 0 R >> >> >>");
+        pdf.Add(3, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+        pdf.Add(10, "<< /Type /Page /Parent 2 0 R /Contents 11 0 R >>");
+        pdf.AddStream(11, "", TestPdf.Ascii("/A Do q 1 0 0 1 0 -400 cm /A Do Q"));
+        pdf.AddStream(30, "/Type /XObject /Subtype /Form /BBox [0 0 600 800]", TestPdf.Ascii("BT /F1 12 Tf 72 700 Td (\\(a\\)) Tj ET /B Do"));
+        pdf.AddStream(31, "/Type /XObject /Subtype /Form /BBox [0 0 600 800]", TestPdf.Ascii("BT /F1 12 Tf 72 600 Td (b\\101) Tj ET"));
+        using var doc = PdfDocument.Open(pdf.Build());
+        Assert.Equal("(a)\nbA\n(a)\nbA", doc.Pages[0].ExtractText());
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static WeakReference ExtractAndForget()
+    {
+        var doc = PdfDocument.Open(TestPdf.WithPages("BT /F1 12 Tf 72 720 Td (Gone) Tj ET").Build());
+        Assert.Equal("Gone", doc.Pages[0].ExtractText());
+        Assert.NotEmpty(doc.Pages[0].GetWords());
+        Assert.NotEmpty(doc.Pages[0].GetLetters());
+        return new WeakReference(doc);
+    }
 }

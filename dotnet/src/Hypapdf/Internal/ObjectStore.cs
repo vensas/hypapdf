@@ -10,12 +10,28 @@ internal enum XrefType : byte
     InStream,
 }
 
-internal struct XrefEntry
+/// <summary>One cross-reference entry in eight bytes: the type, the offset (or index in an object stream) and the object stream number.</summary>
+internal readonly struct XrefEntry
 {
-    public long Offset;
-    public int Generation;
-    public int StreamNumber;
-    public XrefType Type;
+    private const long Max = int.MaxValue;
+
+    private readonly ulong _bits;
+
+    private XrefEntry(XrefType type, long offset, long streamNumber) =>
+        _bits = ((ulong)type << 62) | ((ulong)Math.Clamp(offset, 0, Max) << 31) | (ulong)Math.Clamp(streamNumber, 0, Max);
+
+    public static XrefEntry Free => new(XrefType.Free, 0, 0);
+
+    public XrefType Type => (XrefType)(_bits >> 62);
+
+    /// <summary>The byte offset of an object in the file, or its index in an object stream.</summary>
+    public int Offset => (int)((_bits >> 31) & Max);
+
+    public int StreamNumber => (int)(_bits & Max);
+
+    public static XrefEntry InFile(long offset) => new(XrefType.InFile, offset, 0);
+
+    public static XrefEntry InStream(long streamNumber, long index) => new(XrefType.InStream, index, streamNumber);
 }
 
 /// <summary>
@@ -43,7 +59,7 @@ internal sealed partial class ObjectStore
     {
         _data = data;
         Options = options;
-        _table = new Table([]);
+        _table = new Table([], 0);
         HeaderOffset = Math.Max(0, data.Span[..Math.Min(data.Length, 1024)].IndexOf("%PDF-"u8));
     }
 
@@ -59,7 +75,7 @@ internal sealed partial class ObjectStore
 
     public bool WasRepaired => _repaired;
 
-    public int Count => _table.Entries.Length;
+    public int Count => _table.Count;
 
     public ReadOnlySpan<byte> Span => _data.Span;
 
@@ -113,7 +129,7 @@ internal sealed partial class ObjectStore
 
         var id = (Trailer.Get(PdfName.ID) as PdfArray)?.Get(0) as PdfString;
         Security = SecurityHandler.Create(encrypt, id?.Bytes ?? [], password);
-        _table = new Table(_table.Entries);
+        Array.Clear(_table.Cache);
         lock (_streamLock)
         {
             _objectStreams.Clear();
@@ -134,6 +150,47 @@ internal sealed partial class ObjectStore
         }
 
         return obj;
+    }
+
+    /// <summary>
+    /// Resolves a reference without adding the object to the cache, for objects that are read once and then dropped
+    /// (annotations during text extraction), so that they do not stay in memory with the document. A cached object is
+    /// returned from the cache; an object that cannot be read directly goes through <see cref="Resolve"/> (and repair).
+    /// </summary>
+    public PdfObject ResolveTransient(PdfObject obj)
+    {
+        if (obj is not PdfReference r)
+        {
+            return obj;
+        }
+
+        var table = _table;
+        var number = r.ObjectNumber;
+        if ((uint)number < (uint)table.Cache.Length && Volatile.Read(ref table.Cache[number]) is { } cached)
+        {
+            return Resolve(cached);
+        }
+
+        if (t_depth >= MaxResolveDepth)
+        {
+            return PdfNull.Instance;
+        }
+
+        t_depth++;
+        try
+        {
+            return Load(table, number) is { } loaded ? Resolve(loaded) : Resolve(r);
+        }
+        finally
+        {
+            t_depth--;
+        }
+    }
+
+    internal bool IsCached(int number)
+    {
+        var table = _table;
+        return (uint)number < (uint)table.Cache.Length && Volatile.Read(ref table.Cache[number]) is not null;
     }
 
     public PdfObject? GetObject(int number)
@@ -179,7 +236,7 @@ internal sealed partial class ObjectStore
 
     private static bool NeedsRepair(Table table, int number)
     {
-        if ((uint)number >= (uint)table.Entries.Length)
+        if ((uint)number >= (uint)table.Count)
         {
             return true;
         }
@@ -189,7 +246,7 @@ internal sealed partial class ObjectStore
 
     private PdfObject? Load(Table table, int number)
     {
-        if ((uint)number >= (uint)table.Entries.Length)
+        if ((uint)number >= (uint)table.Count)
         {
             return null;
         }
@@ -201,9 +258,9 @@ internal sealed partial class ObjectStore
             {
                 case XrefType.InFile:
                     return ReadIndirect(entry.Offset, number) ??
-                        (HeaderOffset > 0 ? ReadIndirect(entry.Offset + HeaderOffset, number) : null);
+                        (HeaderOffset > 0 ? ReadIndirect((long)entry.Offset + HeaderOffset, number) : null);
                 case XrefType.InStream:
-                    return ReadFromObjectStream(entry.StreamNumber, (int)entry.Offset, number);
+                    return ReadFromObjectStream(entry.StreamNumber, entry.Offset, number);
                 default:
                     return null;
             }
@@ -371,11 +428,13 @@ internal sealed partial class ObjectStore
         return os;
     }
 
-    private sealed class Table(XrefEntry[] entries)
+    private sealed class Table(XrefEntry[] entries, int count)
     {
         public XrefEntry[] Entries { get; } = entries;
 
-        public PdfObject?[] Cache { get; } = new PdfObject?[entries.Length];
+        public int Count { get; } = count;
+
+        public PdfObject?[] Cache { get; } = new PdfObject?[count];
     }
 
     internal sealed class ObjectStream

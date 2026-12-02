@@ -1,28 +1,29 @@
-# Apple M1 Max (10 cores), 64 GB, macOS 26, .NET 10 runtime (SDK 11.0.100), 2026-12-01
+# Apple M1 Max (10 cores), 64 GB, macOS 26, .NET 10 runtime (SDK 11.0.100), 2026-12-02, Hypapdf 0.2.0
 # PdfPig 0.1.16, Docnet.Core 2.6.0, PDFiumCore 4688 + pdfium-binaries 160.0.8193, iText 9.8.1, PDFsharp 6.2.4; ./run.sh --runs 7
-corpus: benchmarks/corpus (8 files,  31M); runs: 7; 11.0.100
-Hypapdf      open                 22.8 ms    1356.4 MiB/s  alloc      31.3 MiB  files 8/8  chars 1298
-  peak RSS 108 MiB
-Hypapdf      text                282.9 ms     109.3 MiB/s  alloc      75.8 MiB  files 8/8  chars 3242398
-  peak RSS 132 MiB
-Hypapdf      text-parallel        85.3 ms     362.7 MiB/s  alloc      88.7 MiB  files 8/8  chars 3242398
-  peak RSS 168 MiB
-PdfPig       open                107.5 ms     287.7 MiB/s  alloc     132.9 MiB  files 8/8  chars 1298
-  peak RSS 188 MiB
-PdfPig       text               2052.9 ms      15.1 MiB/s  alloc    2451.1 MiB  files 8/8  chars 3240995
-  peak RSS 257 MiB
-Docnet       open                 39.0 ms     792.5 MiB/s  alloc       0.0 MiB  files 8/8  chars 1298
-  peak RSS 123 MiB
-Docnet       text               3213.5 ms       9.6 MiB/s  alloc      15.5 MiB  files 8/8  chars 3242385
-  peak RSS 169 MiB
-PDFium       open                 30.2 ms    1024.8 MiB/s  alloc       0.0 MiB  files 8/8  chars 1298
-  peak RSS 95 MiB
-PDFium       text               1503.0 ms      20.6 MiB/s  alloc       8.0 MiB  files 8/8  chars 3242385
+# load average 6 to 18 during the run
+corpus: /Users/esskar/Dev/vensas/hypapdf/dotnet/benchmarks/corpus (8 files,  31M); runs: 7; 11.0.100
+Hypapdf      open                 18.2 ms    1700.7 MiB/s  alloc       6.0 MiB  files 8/8  chars 1298
+  peak RSS 84 MiB
+Hypapdf      text                271.5 ms     113.9 MiB/s  alloc      27.4 MiB  files 8/8  chars 3242398
+  peak RSS 100 MiB
+Hypapdf      text-parallel       106.8 ms     289.6 MiB/s  alloc      38.8 MiB  files 8/8  chars 3242398
   peak RSS 134 MiB
-iText        open                623.9 ms      49.6 MiB/s  alloc     464.5 MiB  files 8/8  chars 1298
-  peak RSS 299 MiB
-iText        text               3057.0 ms      10.1 MiB/s  alloc    6538.0 MiB  files 8/8  chars 3240994
-  peak RSS 377 MiB
+PdfPig       open                100.0 ms     309.3 MiB/s  alloc     132.9 MiB  files 8/8  chars 1298
+  peak RSS 186 MiB
+PdfPig       text               2250.4 ms      13.7 MiB/s  alloc    2451.1 MiB  files 8/8  chars 3240995
+  peak RSS 257 MiB
+Docnet       open                 38.1 ms     810.8 MiB/s  alloc       0.0 MiB  files 8/8  chars 1298
+  peak RSS 122 MiB
+Docnet       text               3186.0 ms       9.7 MiB/s  alloc      15.5 MiB  files 8/8  chars 3242385
+  peak RSS 170 MiB
+PDFium       open                 31.1 ms     994.8 MiB/s  alloc       0.0 MiB  files 8/8  chars 1298
+  peak RSS 94 MiB
+PDFium       text               1509.5 ms      20.5 MiB/s  alloc       8.0 MiB  files 8/8  chars 3242385
+  peak RSS 137 MiB
+iText        open                659.4 ms      46.9 MiB/s  alloc     464.5 MiB  files 8/8  chars 1298
+  peak RSS 288 MiB
+iText        text               3123.4 ms       9.9 MiB/s  alloc    6538.3 MiB  files 8/8  chars 3240994
+  peak RSS 409 MiB
 MuPDF        skipped: no macOS arm64 binaries (use the Containerfile)
-PDFsharp     open               1121.7 ms      27.6 MiB/s  alloc     799.3 MiB  files 8/8  chars 1298
-  peak RSS 296 MiB
+PDFsharp     open               1126.3 ms      27.5 MiB/s  alloc     799.3 MiB  files 8/8  chars 1298
+  peak RSS 297 MiB

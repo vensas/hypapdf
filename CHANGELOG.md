@@ -2,6 +2,29 @@
 
 All notable changes to Hypapdf are recorded here.
 
+## 0.2.0 (2026-12-02)
+
+### Added
+
+- `PdfDocument.DeclaredPageCount`: the page count from the page tree's `/Count`, read without walking the tree (null
+  if missing or implausible). `PageCount` still walks the tree and always matches `Pages`.
+
+### Changed
+
+- Lower memory use. Opening the benchmark corpus allocates 6 MiB instead of 31 MiB, and extracting its text 27 MiB
+  instead of 76 MiB. Peak memory for the text run falls from 132 to 100 MiB on macOS and from 110 to 93 MiB on
+  Linux arm64. Cross-reference entries take 8 bytes instead of 24, the
+  table is sized from the trailer's `/Size` (capped by the file length) instead of grown and copied, and classic tables
+  are read without buffering their rows.
+- Text extraction reuses its interpreter, operand buffers and duplicate-glyph buffer per thread, decodes escaped
+  literal strings without allocating, and decodes font programs and CMaps into pooled buffers.
+- Reading cross-reference tables in the standard 20-byte row form is faster.
+- Annotations read during text extraction are no longer kept in the object cache (their appearance streams still
+  are), which lowers the memory held by documents with many links: IRS Publication 17 keeps 5 MiB instead of 12 MiB
+  after extracting its text.
+- RC4-encrypted documents no longer load the platform cryptography stack (OpenSSL on Linux, about 6 MiB): MD5 for
+  the key derivation is implemented in the library. AES still uses `System.Security.Cryptography`.
+
 ## 0.1.0 (2026-12-02)
 
 First version.

@@ -53,10 +53,17 @@ internal sealed class ContentInterpreter<TSink>
     private const int MaxOperands = 1 << 16;
     private const int MaxStateDepth = 1024;
 
-    private readonly ObjectStore _store;
-    private readonly FontCache _fonts;
-    private readonly int _maxFormDepth;
+    private const int MaxSpareOperands = 1024;
+    private const int MaxSpareScratch = 1 << 16;
+
+    [ThreadStatic]
+    private static ContentInterpreter<TSink>? t_spare;
+
     private readonly List<State> _stack = [];
+    private readonly Stack<Operand[]> _spareOperands = new();
+    private ObjectStore _store = null!;
+    private FontCache _fonts = null!;
+    private int _maxFormDepth;
     private readonly HashSet<PdfStream> _activeForms = new(ReferenceEqualityComparer.Instance);
     private Operand[] _operands = new Operand[64];
     private int _count;
@@ -66,12 +73,45 @@ internal sealed class ContentInterpreter<TSink>
     private Matrix _tlm = Matrix.Identity;
     private readonly List<FontLookup> _fontLookups = [];
 
-    public ContentInterpreter(PdfDocument document)
+    public ContentInterpreter(PdfDocument document) => Reset(document);
+
+    private ContentInterpreter()
+    {
+    }
+
+    /// <summary>An interpreter for <paramref name="document"/>, reusing the one this thread returned last; give it back with <see cref="Return"/>.</summary>
+    public static ContentInterpreter<TSink> Rent(PdfDocument document)
+    {
+        var interpreter = t_spare ?? new ContentInterpreter<TSink>();
+        t_spare = null;
+        interpreter.Reset(document);
+        return interpreter;
+    }
+
+    /// <summary>Keeps this interpreter for the next <see cref="Rent"/> on this thread, without references to the document.</summary>
+    public void Return()
+    {
+        _store = null!;
+        _fonts = null!;
+        _state = State.Initial;
+        _fontLookups.Clear();
+        _activeForms.Clear();
+        _stack.Clear();
+        _count = 0;
+        if (_operands.Length <= MaxSpareOperands && _scratch.Length <= MaxSpareScratch)
+        {
+            t_spare = this;
+        }
+    }
+
+    private void Reset(PdfDocument document)
     {
         _store = document.Store;
         _fonts = document.Fonts;
         _maxFormDepth = document.Store.Options.MaxFormDepth;
         _state = State.Initial;
+        _tm = Matrix.Identity;
+        _tlm = Matrix.Identity;
     }
 
     private enum OperandKind : byte
@@ -415,13 +455,11 @@ internal sealed class ContentInterpreter<TSink>
                 return raw;
             }
 
-            return Lexer.DecodeLiteral(raw);
+            EnsureScratch(raw.Length);
+            return _scratch.AsSpan(0, Lexer.DecodeLiteral(raw, _scratch));
         }
 
-        if (_scratch.Length < (raw.Length + 1) / 2)
-        {
-            _scratch = new byte[Math.Max(_scratch.Length * 2, (raw.Length + 1) / 2)];
-        }
+        EnsureScratch((raw.Length + 1) / 2);
 
         var n = 0;
         var high = -1;
@@ -450,6 +488,14 @@ internal sealed class ContentInterpreter<TSink>
         }
 
         return _scratch.AsSpan(0, n);
+    }
+
+    private void EnsureScratch(int length)
+    {
+        if (_scratch.Length < length)
+        {
+            _scratch = new byte[Math.Max(_scratch.Length * 2, length)];
+        }
     }
 
     private void ShowString(ReadOnlySpan<byte> bytes, ref TSink sink)
@@ -572,6 +618,7 @@ internal sealed class ContentInterpreter<TSink>
         var savedTlm = _tlm;
         var savedOperands = _operands;
         var savedCount = _count;
+        var ownsOperands = false;
         PooledData content = default;
         try
         {
@@ -585,7 +632,8 @@ internal sealed class ContentInterpreter<TSink>
             }
 
             _state.Ctm = ctm;
-            _operands = new Operand[64];
+            _operands = _spareOperands.Count > 0 ? _spareOperands.Pop() : new Operand[64];
+            ownsOperands = true;
             Run(content.Memory.Span, form.Dictionary.GetDictionary(PdfName.Resources) ?? resources, ref sink, depth + 1);
         }
         finally
@@ -600,6 +648,11 @@ internal sealed class ContentInterpreter<TSink>
 
             _tm = savedTm;
             _tlm = savedTlm;
+            if (ownsOperands && _operands.Length <= MaxSpareOperands)
+            {
+                _spareOperands.Push(_operands);
+            }
+
             _operands = savedOperands;
             _count = savedCount;
         }

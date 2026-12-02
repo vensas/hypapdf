@@ -160,4 +160,48 @@ public class UnitTests
         Assert.Throws<ArgumentOutOfRangeException>(() => PdfDocument.Open(bytes, new PdfReadOptions { MaxObjects = 0 }));
         Assert.Throws<ArgumentOutOfRangeException>(() => PdfDocument.Open(bytes, new PdfReadOptions { MaxFormDepth = -1 }));
     }
+
+    [Fact]
+    public void XrefEntriesPackTypeOffsetAndStreamNumber()
+    {
+        var inFile = XrefEntry.InFile(123456789);
+        Assert.Equal(XrefType.InFile, inFile.Type);
+        Assert.Equal(123456789, inFile.Offset);
+
+        var inStream = XrefEntry.InStream(int.MaxValue - 1, 4242);
+        Assert.Equal(XrefType.InStream, inStream.Type);
+        Assert.Equal(int.MaxValue - 1, inStream.StreamNumber);
+        Assert.Equal(4242, inStream.Offset);
+
+        Assert.Equal(XrefType.Free, XrefEntry.Free.Type);
+        Assert.Equal(XrefType.Unset, default(XrefEntry).Type);
+        Assert.Equal(int.MaxValue, XrefEntry.InFile(long.MaxValue).Offset);
+        Assert.Equal(0, XrefEntry.InFile(-5).Offset);
+        Assert.Equal(sizeof(long), System.Runtime.CompilerServices.Unsafe.SizeOf<XrefEntry>());
+    }
+
+    [Theory]
+    [InlineData("", "d41d8cd98f00b204e9800998ecf8427e")]
+    [InlineData("a", "0cc175b9c0f1b6a831c399e269772661")]
+    [InlineData("abc", "900150983cd24fb0d6963f7d28e17f72")]
+    [InlineData("message digest", "f96b697d7cb7938d525a2f31aaf161d0")]
+    [InlineData("abcdefghijklmnopqrstuvwxyz", "c3fcd3d76192e4007dfb496cca67e13b")]
+    [InlineData("12345678901234567890123456789012345678901234567890123456789012345678901234567890", "57edf4a22be3c955ac49da2e2107b67a")]
+    public void Md5MatchesTheRfcTestSuite(string input, string expected)
+    {
+        Assert.Equal(expected, Convert.ToHexString(Hypapdf.Security.Md5.HashData(System.Text.Encoding.ASCII.GetBytes(input))), ignoreCase: true);
+    }
+
+    [Fact]
+    public void Md5MatchesThePlatformForEveryBlockBoundary()
+    {
+        var random = new Random(17);
+        for (var length = 0; length <= 300; length++)
+        {
+            var data = new byte[length];
+            random.NextBytes(data);
+            Assert.Equal(System.Security.Cryptography.MD5.HashData(data), Hypapdf.Security.Md5.HashData(data));
+        }
+    }
 }
+

@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -159,23 +160,30 @@ internal sealed class SecurityHandler
                 }
 
                 var key = _streamMethod == CryptMethod.Aes256 ? _key : ObjectKey(objectNumber, generation, aes: true);
-                rented = System.Buffers.ArrayPool<byte>.Shared.Rent(data.Length);
-                using (var aes = Aes.Create())
-                {
-                    aes.Key = key;
-                    if (aes.TryDecryptCbc(data[16..], data[..16], rented, out length, PaddingMode.PKCS7) ||
-                        aes.TryDecryptCbc(data[16..], data[..16], rented, out length, PaddingMode.None))
-                    {
-                        return true;
-                    }
-                }
-
-                System.Buffers.ArrayPool<byte>.Shared.Return(rented);
-                rented = [];
-                return false;
+                return TryAesDecryptPooled(key, data, out rented, out length);
             default:
                 return false;
         }
+    }
+
+    /// <summary>Kept out of the RC4 paths so that compiling them does not load the platform cryptography.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool TryAesDecryptPooled(byte[] key, ReadOnlySpan<byte> data, out byte[] rented, out int length)
+    {
+        rented = System.Buffers.ArrayPool<byte>.Shared.Rent(data.Length);
+        using (var aes = Aes.Create())
+        {
+            aes.Key = key;
+            if (aes.TryDecryptCbc(data[16..], data[..16], rented, out length, PaddingMode.PKCS7) ||
+                aes.TryDecryptCbc(data[16..], data[..16], rented, out length, PaddingMode.None))
+            {
+                return true;
+            }
+        }
+
+        System.Buffers.ArrayPool<byte>.Shared.Return(rented);
+        rented = [];
+        return false;
     }
 
     private static CryptMethod Lookup(Dictionary<string, CryptMethod> filters, PdfName? name)
@@ -224,10 +232,11 @@ internal sealed class SecurityHandler
         }
 
         Span<byte> hash = stackalloc byte[16];
-        MD5.HashData(input[..n], hash);
+        Md5.HashData(input[..n], hash);
         return hash[..Math.Min(_key.Length + 5, 16)].ToArray();
     }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static byte[] AesDecrypt(byte[] key, ReadOnlySpan<byte> data)
     {
         if (data.Length < 32 || data.Length % 16 != 0)
@@ -317,12 +326,12 @@ internal sealed class SecurityHandler
 
     private static byte[] OwnerRc4Key(byte[] paddedOwner, int r, int keyLength)
     {
-        var hash = MD5.HashData(paddedOwner);
+        var hash = Md5.HashData(paddedOwner);
         if (r >= 3)
         {
             for (var i = 0; i < 50; i++)
             {
-                hash = MD5.HashData(hash);
+                hash = Md5.HashData(hash);
             }
         }
 
@@ -331,24 +340,29 @@ internal sealed class SecurityHandler
 
     private static byte[] ComputeLegacyKey(byte[] paddedPassword, int r, int keyLength, byte[] o, int p, byte[] id, bool encryptMetadata)
     {
-        using var md5 = IncrementalHash.CreateHash(HashAlgorithmName.MD5);
-        md5.AppendData(paddedPassword);
-        md5.AppendData(o.AsSpan(0, Math.Min(32, o.Length)));
-        Span<byte> pBytes = stackalloc byte[4];
-        BinaryPrimitives.WriteInt32LittleEndian(pBytes, p);
-        md5.AppendData(pBytes);
-        md5.AppendData(id);
-        if (r >= 4 && !encryptMetadata)
+        var owner = o.AsSpan(0, Math.Min(32, o.Length));
+        var noMetadata = r >= 4 && !encryptMetadata;
+        var input = new byte[paddedPassword.Length + owner.Length + 4 + id.Length + (noMetadata ? 4 : 0)];
+        var at = 0;
+        paddedPassword.CopyTo(input, at);
+        at += paddedPassword.Length;
+        owner.CopyTo(input.AsSpan(at));
+        at += owner.Length;
+        BinaryPrimitives.WriteInt32LittleEndian(input.AsSpan(at), p);
+        at += 4;
+        id.CopyTo(input, at);
+        at += id.Length;
+        if (noMetadata)
         {
-            md5.AppendData([0xFF, 0xFF, 0xFF, 0xFF]);
+            input.AsSpan(at, 4).Fill(0xFF);
         }
 
-        var hash = md5.GetHashAndReset();
+        var hash = Md5.HashData(input);
         if (r >= 3)
         {
             for (var i = 0; i < 50; i++)
             {
-                hash = MD5.HashData(hash.AsSpan(0, keyLength));
+                hash = Md5.HashData(hash.AsSpan(0, keyLength));
             }
         }
 
@@ -363,10 +377,7 @@ internal sealed class SecurityHandler
             return u.Length >= 32 && expected.AsSpan().SequenceEqual(u.AsSpan(0, 32));
         }
 
-        using var md5 = IncrementalHash.CreateHash(HashAlgorithmName.MD5);
-        md5.AppendData(Padding);
-        md5.AppendData(id);
-        var value = Rc4.Apply(key, md5.GetHashAndReset());
+        var value = Rc4.Apply(key, Md5.HashData([.. Padding, .. id]));
         var k = new byte[key.Length];
         for (var i = 1; i <= 19; i++)
         {

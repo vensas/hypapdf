@@ -107,6 +107,7 @@ password). In ASP.NET Core, read an upload with `await PdfDocument.OpenAsync(req
 | --- | --- |
 | `PdfDocument.OpenAsync(path \| Stream, PdfReadOptions?, CancellationToken)`, `Open(byte[] \| ReadOnlyMemory<byte> \| Stream, PdfReadOptions?)` | Opens a document; files are read asynchronously, data already in memory synchronously. Only the cross-reference data is read; everything else is parsed on first use. |
 | `PageCount`, `Pages`, `Info`, `Version`, `IsEncrypted`, `Permissions`, `WasRepaired`, `XmpMetadata` | Document properties. |
+| `DeclaredPageCount` | The page count the file declares (`/Count`), without walking the page tree; null if missing or implausible. A damaged file can declare a wrong count, so `PageCount` (which walks the tree) is the one that always matches `Pages`. |
 | `ExtractText(PdfTextOptions?)` | Text of all pages, separated by `\f`. |
 | `Outlines` | The bookmark tree (`PdfOutlineItem`: `Title`, `PageNumber`, `Uri`, `Destination`, `Children`, `IsOpen`). |
 | `FormFields` | The terminal fields of the interactive form (`PdfFormField`: `FullName`, `Type`, `Value`, `Values`, `IsChecked`, `Options`, `Widgets`, `PageNumber`, flags). |
@@ -148,24 +149,33 @@ best of several passes, one document after another on one thread unless noted:
 1040, two arXiv papers, *Free Culture*, two papers from the pdf.js test suite; 8 files, 31 MiB, 1,298 pages).
 Apple M1 Max, .NET 10; macOS 26 natively, and Linux arm64 in a Podman container (`dotnet/benchmarks/Containerfile`):
 
-| Library | Extract text, macOS | Extract text, Linux | Open + page count, macOS | Open, Linux |
-| --- | ---: | ---: | ---: | ---: |
-| **Hypapdf** | **283 ms** | **322 ms** | **23 ms** | **32 ms** |
-| **Hypapdf**, pages in parallel | **85 ms** | **116 ms** | | |
-| PDFium (PDFiumCore) | 1,503 ms (5.3×) | 1,752 ms (5.4×) | 30 ms | 34 ms |
-| PdfPig | 2,053 ms (7.3×) | 2,529 ms (7.9×) | 108 ms | 177 ms |
-| iText | 3,057 ms (10.8×) | 3,579 ms (11.1×) | 624 ms | 789 ms |
-| Docnet (PDFium) | 3,214 ms (11.4×) | 3,441 ms (10.7×) | 39 ms | 49 ms |
-| MuPDF.NET | — | 11,411 ms (35×) | — | 48 ms |
-| PDFsharp | — | — | 1,122 ms | 1,233 ms |
+| Library | Extract text, macOS | Extract text, Linux | Peak memory, text (macOS / Linux) | Open + page count, macOS | Open, Linux |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| **Hypapdf** | **272 ms** | **287 ms** | **100** / **93** MiB | **18 ms** | **30 ms** |
+| **Hypapdf**, pages in parallel | **107 ms** | **90 ms** | 134 / 117 MiB | | |
+| PDFium (PDFiumCore) | 1,510 ms (5.6×) | 1,899 ms (6.6×) | 137 / 97 MiB | 31 ms | 36 ms |
+| PdfPig | 2,250 ms (8.3×) | 2,527 ms (8.8×) | 257 / 212 MiB | 100 ms | 170 ms |
+| iText | 3,123 ms (11.5×) | 3,419 ms (11.9×) | 409 / 368 MiB | 659 ms | 758 ms |
+| Docnet (PDFium) | 3,186 ms (11.7×) | 3,378 ms (11.8×) | 170 / 122 MiB | 38 ms | 50 ms |
+| MuPDF.NET | — | 11,445 ms (40×) | — / 192 MiB | — | 46 ms |
+| PDFsharp | — | — | — | 1,126 ms | 1,197 ms |
 
 Factors are relative to Hypapdf on one thread. The order is the same on x86-64 (a `linux/amd64` container emulated
-with Rosetta, so only the ratios mean anything): Hypapdf 499 ms, PdfPig 3,296 ms, PDFium 4,013 ms, Docnet 4,269 ms,
-iText 5,201 ms, MuPDF.NET 13,441 ms (`dotnet/benchmarks/results/linux-x64-emulated.txt`). Hypapdf allocates 76 MiB for the text run, against 2.5 GiB for
-PdfPig and 6.5 GiB for iText. Hypapdf, PdfPig, iText and PDFium return the same amount of text (3.24 million
-non-whitespace characters, within 0.1%); MuPDF returns 2% less.
+with Rosetta, so only the ratios mean anything): Hypapdf 481 ms, PdfPig 3,457 ms, PDFium 3,999 ms, Docnet 4,619 ms,
+iText 5,161 ms, MuPDF.NET 13,106 ms (`dotnet/benchmarks/results/linux-x64-emulated.txt`). Parallel extraction varies
+most with the load on the machine (74 to 107 ms on macOS across runs).
 
-**The pdf.js test suite** (692 small, often damaged or unusual files, 77 MiB; Linux):
+Peak memory is the resident set size of the whole benchmark process, which includes the .NET runtime and the 31 MiB
+corpus held in memory, so it is the figure to compare across libraries. Hypapdf has the lowest peak on macOS and on
+Linux arm64 in every task: 84 MiB for opening on macOS against 94 MiB for PDFium, and 75 against 76 MiB on Linux.
+Under x86-64 emulation PDFium's peak is lower (101 against 109 MiB for opening, 132 against 138 MiB for text),
+because Rosetta translates the JIT-compiled code at run time. The `alloc` figures in the raw output count only
+managed (.NET) allocations: Hypapdf allocates 27 MiB for the text run, against 2.5 GiB for PdfPig and 6.6 GiB for
+iText, while PDFium, Docnet and MuPDF allocate mostly native memory that this counter does not see. Hypapdf, PdfPig,
+iText and PDFium return the same amount of text (3.24 million non-whitespace characters, within 0.1%); MuPDF returns
+2% less.
+
+**The pdf.js test suite** (692 small, often damaged or unusual files, 77 MiB; Linux; measured with Hypapdf 0.1.0):
 
 | Library | Extract text | Files read |
 | --- | ---: | ---: |
@@ -182,7 +192,7 @@ PdfPig could not be measured, because files such as `issue19800.pdf` kill the pr
 
 Not measured: Docotic.Pdf and IronPDF, which do not run without a licence key; other commercial libraries; and
 Free Spire.PDF, whose free edition reads only the first 10 pages of a document. All figures come from one Apple M1
-Max that was running other work (load average 7 to 13) during the runs; every library ran under the same load, best
+Max that was running other work (load average 6 to 18 for the real-world runs, 7 to 13 for the pdf.js runs); every library ran under the same load, best
 of several passes, and the ratios held across reruns. There is no native x86-64 measurement yet.
 Reproduce with `cd dotnet/benchmarks && ./fetch-corpus.sh && ./run.sh`
 (or the Containerfile); the raw output is in `dotnet/benchmarks/results/`.

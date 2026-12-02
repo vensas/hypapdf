@@ -87,11 +87,18 @@ public sealed class PdfPage
 
         using var data = ContentData();
         var sink = new TextSink(data.Memory.Length / 3, options);
-        var interpreter = new ContentInterpreter<TextSink>(_document);
-        interpreter.Run(data.Memory, Resources, ref sink);
-        if (options.IncludeAnnotations)
+        var interpreter = ContentInterpreter<TextSink>.Rent(_document);
+        try
         {
-            RunAnnotations(interpreter, ref sink);
+            interpreter.Run(data.Memory, Resources, ref sink);
+            if (options.IncludeAnnotations)
+            {
+                RunAnnotations(interpreter, ref sink);
+            }
+        }
+        finally
+        {
+            interpreter.Return();
         }
 
         return sink.Finish();
@@ -107,11 +114,18 @@ public sealed class PdfPage
         options ??= PdfTextOptions.Default;
         using var data = ContentData();
         var sink = new WordSink(options);
-        var interpreter = new ContentInterpreter<WordSink>(_document);
-        interpreter.Run(data.Memory, Resources, ref sink);
-        if (options.IncludeAnnotations)
+        var interpreter = ContentInterpreter<WordSink>.Rent(_document);
+        try
         {
-            RunAnnotations(interpreter, ref sink);
+            interpreter.Run(data.Memory, Resources, ref sink);
+            if (options.IncludeAnnotations)
+            {
+                RunAnnotations(interpreter, ref sink);
+            }
+        }
+        finally
+        {
+            interpreter.Return();
         }
 
         return sink.Finish();
@@ -135,11 +149,18 @@ public sealed class PdfPage
     {
         using var data = ContentData();
         var sink = new ImageSink();
-        var interpreter = new ContentInterpreter<ImageSink>(_document);
-        interpreter.Run(data.Memory, Resources, ref sink);
-        if (includeAnnotations)
+        var interpreter = ContentInterpreter<ImageSink>.Rent(_document);
+        try
         {
-            RunAnnotations(interpreter, ref sink);
+            interpreter.Run(data.Memory, Resources, ref sink);
+            if (includeAnnotations)
+            {
+                RunAnnotations(interpreter, ref sink);
+            }
+        }
+        finally
+        {
+            interpreter.Return();
         }
 
         return sink.Images;
@@ -157,9 +178,17 @@ public sealed class PdfPage
     {
         using var data = ContentData();
         var sink = new LetterSink();
-        var interpreter = new ContentInterpreter<LetterSink>(_document);
-        interpreter.Run(data.Memory, Resources, ref sink);
-        RunAnnotations(interpreter, ref sink);
+        var interpreter = ContentInterpreter<LetterSink>.Rent(_document);
+        try
+        {
+            interpreter.Run(data.Memory, Resources, ref sink);
+            RunAnnotations(interpreter, ref sink);
+        }
+        finally
+        {
+            interpreter.Return();
+        }
+
         return sink.Letters;
     }
 
@@ -178,9 +207,10 @@ public sealed class PdfPage
             return;
         }
 
+        var store = _document.Store;
         for (var i = 0; i < annots.Count; i++)
         {
-            if (annots.Get(i) is not PdfDictionary annot || (annot.GetInteger("F", 0) & (HiddenFlag | NoViewFlag)) != 0 || annot.GetName("Subtype") == "Popup")
+            if (store.ResolveTransient(annots[i]) is not PdfDictionary annot || (annot.GetInteger("F", 0) & (HiddenFlag | NoViewFlag)) != 0 || annot.GetName("Subtype") == "Popup")
             {
                 continue;
             }

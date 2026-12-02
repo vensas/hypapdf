@@ -99,10 +99,15 @@ internal sealed partial class PdfFont
 
         try
         {
-            glyphUnicode = TrueTypeCmap.GlyphToUnicode(StreamDecoder.DecodeToMemory(file, store).Span);
+            using (var program = StreamDecoder.DecodePooled(file, store))
+            {
+                glyphUnicode = TrueTypeCmap.GlyphToUnicode(program.Memory.Span);
+            }
+
             if (cidFont.Get(PdfName.CIDToGIDMap) is PdfStream map)
             {
-                var bytes = StreamDecoder.DecodeToMemory(map, store).Span;
+                using var decoded = StreamDecoder.DecodePooled(map, store);
+                var bytes = decoded.Memory.Span;
                 cidToGid = new ushort[bytes.Length / 2];
                 for (var i = 0; i < cidToGid.Length; i++)
                 {
@@ -208,7 +213,12 @@ internal sealed partial class PdfFont
 
         try
         {
-            var cmap = CMap.Parse(StreamDecoder.DecodeToMemory(stream, store).Span);
+            CMap cmap;
+            using (var decoded = StreamDecoder.DecodePooled(stream, store))
+            {
+                cmap = CMap.Parse(decoded.Memory.Span);
+            }
+
             if (stream.Dictionary.Get(PdfName.UseCMap) is PdfStream parent && !ReferenceEquals(parent, stream))
             {
                 var parentMap = LoadCMap(parent, store);
@@ -449,15 +459,18 @@ internal sealed partial class PdfFont
             return null;
         }
 
-        ReadOnlySpan<byte> data;
+        PooledData decoded;
         try
         {
-            data = StreamDecoder.DecodeToMemory(fontFile, store).Span;
+            decoded = StreamDecoder.DecodePooled(fontFile, store);
         }
         catch (PdfFormatException)
         {
             return null;
         }
+
+        using var owner = decoded;
+        var data = decoded.Memory.Span;
 
         var clear = (int)fontFile.Dictionary.GetInteger("Length1", data.Length);
         data = data[..Math.Clamp(clear, 0, data.Length)];
