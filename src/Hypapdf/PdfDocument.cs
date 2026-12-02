@@ -29,6 +29,8 @@ public sealed class PdfDocument : IDisposable
     private readonly Lazy<PdfPage[]> _pages;
     private readonly Lazy<PdfDocumentInfo> _info;
     private readonly Lazy<IReadOnlyList<PdfFormField>> _formFields;
+    private readonly Lazy<Navigation.NavigationReader> _navigation;
+    private readonly Lazy<IReadOnlyList<PdfOutlineItem>> _outlines;
     private readonly FontCache _fonts;
 
     private PdfDocument(ReadOnlyMemory<byte> data, PdfReadOptions? options)
@@ -67,6 +69,8 @@ public sealed class PdfDocument : IDisposable
         Catalog = _store.Trailer.GetDictionary(PdfName.Root) ?? throw new PdfFormatException("The document catalog is missing.");
         _fonts = new FontCache(_store);
         _pages = new Lazy<PdfPage[]>(LoadPages, LazyThreadSafetyMode.ExecutionAndPublication);
+        _navigation = new Lazy<Navigation.NavigationReader>(() => new Navigation.NavigationReader(this), LazyThreadSafetyMode.ExecutionAndPublication);
+        _outlines = new Lazy<IReadOnlyList<PdfOutlineItem>>(() => _navigation.Value.ReadOutlines(), LazyThreadSafetyMode.ExecutionAndPublication);
         _formFields = new Lazy<IReadOnlyList<PdfFormField>>(() => Forms.FormReader.Read(this), LazyThreadSafetyMode.ExecutionAndPublication);
         _info = new Lazy<PdfDocumentInfo>(() => new PdfDocumentInfo(_store.Trailer.GetDictionary(PdfName.Info)), LazyThreadSafetyMode.ExecutionAndPublication);
     }
@@ -113,6 +117,14 @@ public sealed class PdfDocument : IDisposable
     /// and the pages they appear on; empty if the document has no form. XFA-only forms are not read.
     /// </summary>
     public IReadOnlyList<PdfFormField> FormFields => _formFields.Value;
+
+    /// <summary>
+    /// The top-level bookmarks (document outline), each with its children, title and target page or URL; empty if the
+    /// document has none. Named destinations and GoTo, GoToR, Launch and URI actions are resolved.
+    /// </summary>
+    public IReadOnlyList<PdfOutlineItem> Outlines => _outlines.Value;
+
+    internal Navigation.NavigationReader Navigation => _navigation.Value;
 
     /// <summary>The raw XMP metadata stream of the catalog, or null.</summary>
     public byte[]? XmpMetadata => Catalog.GetStream(PdfName.Metadata)?.GetData();

@@ -37,6 +37,8 @@ First version.
 - Images: `PdfPage.GetImages` lists image XObjects, inline images and images in annotation appearances as `PdfImage`
   (size, colour space, bits per component, `PdfImageFormat`, bounds on the page), with `GetEncodedData` (JPEG and
   JPEG 2000 as stored) and `ToPng` for raw images in gray, RGB, CMYK, indexed and ICC-based spaces and image masks.
+- Navigation: `PdfDocument.Outlines` (bookmark tree of `PdfOutlineItem`) and `PdfPage.GetLinks` (`PdfLink`), with
+  `PdfDestination` targets resolved from explicit and named destinations and GoTo, GoToR, Launch and URI actions.
 - Limits for untrusted input: `PdfReadOptions.MaxDecodedStreamBytes`, `MaxObjects` and `MaxFormDepth`; errors are
   reported as `PdfFormatException` and `PdfEncryptedException`.
 - Benchmarks against PdfPig, PDFium (PDFiumCore and Docnet.Core), iText, MuPDF.NET and PDFsharp on macOS and in a

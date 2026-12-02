@@ -145,6 +145,12 @@ public sealed class PdfPage
         return sink.Images;
     }
 
+    /// <summary>
+    /// The link annotations of the page with their rectangles and targets: a page of this document (explicit or named
+    /// destinations, GoTo actions), a URL (URI actions) or another file (GoToR and Launch actions).
+    /// </summary>
+    public IReadOnlyList<PdfLink> GetLinks() => _document.Navigation.ReadLinks(this);
+
     /// <summary>Every glyph drawn on the page, in content order, with its position in user space.</summary>
     /// <exception cref="PdfFormatException">A content stream cannot be decoded.</exception>
     public IReadOnlyList<PdfLetter> GetLetters()

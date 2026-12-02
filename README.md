@@ -64,6 +64,17 @@ foreach (var image in pdf.Pages[0].GetImages())
     if (bytes is not null) File.WriteAllBytes($"image-{image.Name}{image.FileExtension}", bytes);
 }
 
+// Bookmarks and links.
+foreach (var item in pdf.Outlines)
+{
+    Console.WriteLine($"{item.Title} -> page {item.PageNumber}");      // item.Children, item.Uri, item.Destination
+}
+
+foreach (var link in pdf.Pages[0].GetLinks())
+{
+    Console.WriteLine($"{link.Bounds}: {link.Uri ?? $"page {link.PageNumber}"}");
+}
+
 // Glyphs with their positions in user space (points, origin bottom left).
 foreach (var letter in pdf.Pages[0].GetLetters())
 {
@@ -86,6 +97,7 @@ password). In ASP.NET Core, read an upload with `await PdfDocument.OpenAsync(req
 | Layout | Words, lines and blocks with bounding boxes, font and rotation; reading order across columns (recursive XY cut on blocks), text in other directions laid out in its own frame |
 | Text | Content order with spaces and line breaks from glyph positions; simple fonts (standard encodings, Differences, Adobe Glyph List, built-in Type 1 encodings, Type 3), composite fonts (ToUnicode, embedded and predefined CMaps including Shift JIS, EUC, GBK, Big Five and UHC, embedded TrueType cmap and post tables), vertical writing, Form XObjects, annotation appearances such as filled-in form fields, fake-bold duplicates removed, Latin ligatures expanded |
 | Images | Image XObjects (also inside Form XObjects and annotation appearances) and inline images, with the rectangle each covers on the page, size, colour space, bits per component and format; JPEG and JPEG 2000 data as stored; raw images in gray, RGB, CMYK, indexed and ICC-based spaces and image masks converted to PNG |
+| Navigation | Bookmarks (outline tree) and link annotations with explicit and named destinations (name tree and old-style /Dests), GoTo, GoToR, Launch and URI actions, fit types and coordinates |
 | Forms | AcroForm fields with inherited attributes: text, check box, radio group, push button, combo box, list box (multi-select) and signature; full names, values and defaults, options with export values and display texts, flags, tooltips, and each widget's page and rectangle. XFA-only forms are not read |
 | Object model | Dictionaries, arrays, streams, names, strings (PDFDocEncoding, UTF-16, UTF-8), numbers, references; `GetObject`, `Resolve`, `Catalog`, `Trailer` |
 
@@ -96,10 +108,12 @@ password). In ASP.NET Core, read an upload with `await PdfDocument.OpenAsync(req
 | `PdfDocument.Open(path \| byte[] \| ReadOnlyMemory<byte> \| Stream, PdfReadOptions?)`, `OpenAsync(Stream, ...)` | Opens a document. Only the cross-reference data is read; everything else is parsed on first use. |
 | `PageCount`, `Pages`, `Info`, `Version`, `IsEncrypted`, `Permissions`, `WasRepaired`, `XmpMetadata` | Document properties. |
 | `ExtractText(PdfTextOptions?)` | Text of all pages, separated by `\f`. |
+| `Outlines` | The bookmark tree (`PdfOutlineItem`: `Title`, `PageNumber`, `Uri`, `Destination`, `Children`, `IsOpen`). |
 | `FormFields` | The terminal fields of the interactive form (`PdfFormField`: `FullName`, `Type`, `Value`, `Values`, `IsChecked`, `Options`, `Widgets`, `PageNumber`, flags). |
 | `Catalog`, `Trailer`, `GetObject(int)`, `Resolve(PdfObject)` | The object model. |
 | `PdfPage.ExtractText(PdfTextOptions?)`, `GetLetters()` | Text of one page, or every glyph with its position, size and font. |
 | `PdfPage.GetImages(bool includeAnnotations = true)` | The images drawn on the page (`PdfImage`: `Width`, `Height`, `ColorSpace`, `Format`, `Bounds`, `GetEncodedData()`, `ToPng()`). |
+| `PdfPage.GetLinks()` | The link annotations (`PdfLink`: `Bounds`, `PageNumber`, `Uri`, `RemoteFile`, `Destination`). |
 | `PdfPage.GetWords(PdfTextOptions?)`, `GetTextBlocks(PdfTextOptions?)` | Words with bounding boxes in content order; blocks of lines of words in reading order. |
 | `PdfPage.MediaBox`, `CropBox`, `Rotation`, `Width`, `Height`, `Resources`, `Dictionary`, `GetContentData()` | Page properties. |
 | `PdfStream.GetData()`, `GetRawData()` | Decoded and raw stream bytes. |

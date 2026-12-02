@@ -229,6 +229,8 @@ switch (args[0])
                     _ = page.GetLetters().Count;
                     _ = page.GetTextBlocks().Count;
                     _ = pdf.FormFields.Count;
+                    _ = pdf.Outlines.Count;
+                    _ = page.GetLinks().Count;
                     foreach (var image in page.GetImages())
                     {
                         _ = image.ToPng();
@@ -331,6 +333,33 @@ switch (args[0])
                 }
 
                 Console.WriteLine($"{Path.GetFileName(file)}\t{count}\t{png}");
+            }
+            catch (PdfException)
+            {
+            }
+        }
+
+        return 0;
+    }
+
+    case "outline":
+    {
+        var files = Directory.Exists(args[1]) ? Directory.GetFiles(args[1], "*.pdf").Order(StringComparer.Ordinal).ToArray() : [args[1]];
+        foreach (var file in files)
+        {
+            try
+            {
+                using var pdf = PdfDocument.Open(file);
+                void Print(IReadOnlyList<PdfOutlineItem> items)
+                {
+                    foreach (var item in items)
+                    {
+                        Console.WriteLine($"{Path.GetFileName(file)}\t{item.Title.Replace('\t', ' ').Replace('\n', ' ').Replace('\r', ' ')}\t{item.PageNumber}");
+                        Print(item.Children);
+                    }
+                }
+
+                Print(pdf.Outlines);
             }
             catch (PdfException)
             {

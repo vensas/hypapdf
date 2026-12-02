@@ -163,6 +163,28 @@ def images():
     return buf.getvalue()
 
 
+def navigation():
+    """Three pages with nested bookmarks, a URL link and links to named destinations."""
+    buf = io.BytesIO()
+    c = make_canvas(buf)
+    for n, title in enumerate(["Introduction", "Methods", "Results"], start=1):
+        c.bookmarkPage(f"p{n}", fit="XYZ", left=0, top=792)
+        c.addOutlineEntry(title, f"p{n}", level=0, closed=n == 2)
+        c.setFont("Helvetica", 14)
+        c.drawString(72, 720, title)
+        if n == 2:
+            c.bookmarkPage("methods-detail", fit="FitH", top=500)
+            c.addOutlineEntry("Details", "methods-detail", level=1)
+        if n == 1:
+            c.drawString(72, 690, "See results")
+            c.linkAbsolute("See results", "p3", Rect=(72, 685, 200, 705))
+            c.drawString(72, 660, "Website")
+            c.linkURL("https://example.org/hypapdf", (72, 655, 200, 675), relative=0)
+        c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
 def encrypt(data, algorithm, user, owner):
     reader = PdfReader(io.BytesIO(data))
     writer = PdfWriter(clone_from=reader)
@@ -210,6 +232,7 @@ def main():
         "form-xobject.pdf": form_xobject(),
         "acroform.pdf": form(),
         "images.pdf": images(),
+        "navigation.pdf": navigation(),
     }
     if len(sys.argv) > 1:
         files["truetype.pdf"] = truetype(sys.argv[1])

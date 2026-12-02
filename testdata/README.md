@@ -11,6 +11,7 @@ did not write:
 | `form-xobject.pdf` | ReportLab | A header drawn from a Form XObject on two pages |
 | `acroform.pdf` | ReportLab, then pypdf | Text, multiline, check box, radio, combo box, multi-select list and read-only fields on two pages, filled in by pypdf |
 | `images.pdf` | ReportLab and Pillow | An RGB, a gray and a JPEG image XObject and an inline gray image |
+| `navigation.pdf` | ReportLab | Three pages with nested bookmarks (XYZ and FitH), an internal link and a URL link |
 | `truetype.pdf` | ReportLab | An embedded DejaVu Sans subset (German, Greek and Cyrillic text) |
 | `compressed.pdf` | pypdf | `basic.pdf` rewritten by pypdf |
 | `dejavu-subset.ttf` | fontTools | A DejaVu Sans subset (`GKüß Hello`) with a Unicode cmap and glyph names |
