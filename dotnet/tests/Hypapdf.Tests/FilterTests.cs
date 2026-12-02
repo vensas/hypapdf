@@ -93,6 +93,20 @@ public class FilterTests
         Assert.Equal(1024 * 1024, Filters.Flate.Decode(TestPdf.Deflate(new byte[1024 * 1024]), 1024 * 1024, pool: null, 8 * 1024 * 1024).Length);
     }
 
+    [Fact]
+    public void SizeHintAppliesWithDecodeParmsWithoutPredictor()
+    {
+        var data = FlateSample();
+        var pdf = TestPdf.WithPages("x");
+        pdf.AddStream(40, "/Filter /FlateDecode /DecodeParms << /Columns 5 >>", TestPdf.Deflate(data));
+        using var doc = PdfDocument.Open(pdf.Build());
+        var stream = (PdfStream)doc.GetObject(40)!;
+        var decoded = Filters.StreamDecoder.DecodeToMemory(stream, stream.Store, sizeHint: FlateSize);
+        Assert.Equal(data, decoded.ToArray());
+        Assert.True(System.Runtime.InteropServices.MemoryMarshal.TryGetArray(decoded, out var segment));
+        Assert.Equal(FlateSize, segment.Array!.Length);
+    }
+
     [Theory]
     [InlineData("/Filter /FlateDecode", false)]
     [InlineData("/Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 3 >>", true)]

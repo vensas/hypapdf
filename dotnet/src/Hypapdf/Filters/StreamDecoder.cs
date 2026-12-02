@@ -154,7 +154,7 @@ internal static class StreamDecoder
                     }
                 }
 
-                decoded = Flate.Decode(data, max, pool: null, parms is null ? sizeHint : 0);
+                decoded = Flate.Decode(data, max, pool: null, sizeHint);
                 break;
             case "LZWDecode":
             case "LZW":
