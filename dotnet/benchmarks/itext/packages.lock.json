@@ -4,14 +4,14 @@
     "net10.0": {
       "itext": {
         "type": "Direct",
-        "requested": "[9.8.1, )",
-        "resolved": "9.8.1",
-        "contentHash": "YL2Tb1LaA780cwZfgJ/hXRubbBymqEGoH8s6Iv6c4JNF10J/VG+yLlZOgLTgwk4ur77uU0W1pccLeuXQSVOQEQ==",
+        "requested": "[9.8.1.1, )",
+        "resolved": "9.8.1.1",
+        "contentHash": "zAclba5cwCdmth/mEFj6qULohPEFgWJw4P41nTd3cJXkQnFLtbfk2DZOGZeWDIdpcx/2aHpew/0/Tvpe+5xkdA==",
         "dependencies": {
           "Microsoft.DotNet.PlatformAbstractions": "1.1.0",
           "Microsoft.Extensions.DependencyModel": "10.0.2",
           "System.Security.Cryptography.Xml": "6.0.2",
-          "itext.commons": "9.8.1"
+          "itext.commons": "9.8.1.1"
         }
       },
       "itext.bouncy-castle-adapter": {
