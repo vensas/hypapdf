@@ -7,9 +7,13 @@ namespace Hypapdf.Filters;
 /// <summary>Applies decryption and the filter chain of a stream.</summary>
 internal static class StreamDecoder
 {
-    public static byte[] Decode(PdfStream stream, ObjectStore? store)
+    /// <summary>
+    /// Decodes a stream into an array of its own. A positive <paramref name="sizeHint"/> is the expected decoded size
+    /// (known for raw images); the last filter then decodes into one array of that size when the data matches it.
+    /// </summary>
+    public static byte[] Decode(PdfStream stream, ObjectStore? store, int sizeHint = 0)
     {
-        if (store is not null)
+        if (store is not null && sizeHint <= 0)
         {
             using var pooled = DecodePooled(stream, store);
             if (pooled.IsRented)
@@ -18,7 +22,7 @@ internal static class StreamDecoder
             }
         }
 
-        var data = DecodeToMemory(stream, store);
+        var data = DecodeToMemory(stream, store, sizeHint: sizeHint);
         return MemoryOwnsWholeArray(data, out var array) ? array : data.ToArray();
     }
 
@@ -30,7 +34,7 @@ internal static class StreamDecoder
     }
 
     /// <summary>Decodes without a final copy; the result may be a slice of the file or of a larger buffer.</summary>
-    public static ReadOnlyMemory<byte> DecodeToMemory(PdfStream stream, ObjectStore? store, bool isEmbeddedFile = false)
+    public static ReadOnlyMemory<byte> DecodeToMemory(PdfStream stream, ObjectStore? store, bool isEmbeddedFile = false, int sizeHint = 0)
     {
         var options = store?.Options ?? PdfReadOptions.Default;
         var dict = stream.Dictionary;
@@ -51,7 +55,7 @@ internal static class StreamDecoder
         switch (filters)
         {
             case PdfName name:
-                return IsImageFilter(name) ? data : Apply(name, parms as PdfDictionary ?? (parms as PdfArray)?.Get(0) as PdfDictionary, data, options);
+                return IsImageFilter(name) ? data : Apply(name, parms as PdfDictionary ?? (parms as PdfArray)?.Get(0) as PdfDictionary, data, options, sizeHint);
             case PdfArray array:
                 for (var i = 0; i < array.Count; i++)
                 {
@@ -66,7 +70,7 @@ internal static class StreamDecoder
                     }
 
                     var p = parms is PdfArray pa ? (i < pa.Count ? pa.Get(i) as PdfDictionary : null) : parms as PdfDictionary;
-                    data = Apply(filter, p, data, options);
+                    data = Apply(filter, p, data, options, i == array.Count - 1 ? sizeHint : 0);
                 }
 
                 return data;
@@ -121,7 +125,7 @@ internal static class StreamDecoder
     internal static bool IsImageFilter(PdfName filter) =>
         filter.Value is "DCTDecode" or "DCT" or "JPXDecode" or "JBIG2Decode" or "CCITTFaxDecode" or "CCF";
 
-    internal static ReadOnlyMemory<byte> Apply(PdfName filter, PdfDictionary? parms, ReadOnlyMemory<byte> data, PdfReadOptions options)
+    internal static ReadOnlyMemory<byte> Apply(PdfName filter, PdfDictionary? parms, ReadOnlyMemory<byte> data, PdfReadOptions options, int sizeHint = 0)
     {
         var max = options.MaxDecodedStreamBytes;
         ReadOnlyMemory<byte> decoded;
@@ -145,7 +149,7 @@ internal static class StreamDecoder
                     }
                 }
 
-                decoded = Flate.Decode(data, max);
+                decoded = Flate.Decode(data, max, pool: null, parms is null ? sizeHint : 0);
                 break;
             case "LZWDecode":
             case "LZW":

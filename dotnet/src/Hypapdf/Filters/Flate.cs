@@ -8,10 +8,16 @@ namespace Hypapdf.Filters;
 /// </summary>
 internal static class Flate
 {
+    private const int MaxDeflateRatio = 1032;
+
     public static ReadOnlyMemory<byte> Decode(ReadOnlyMemory<byte> data, int max) => Decode(data, max, pool: null);
 
-    /// <summary>Inflates into a buffer rented from <paramref name="pool"/> (or a new array when it is null).</summary>
-    public static ReadOnlyMemory<byte> Decode(ReadOnlyMemory<byte> data, int max, System.Buffers.ArrayPool<byte>? pool)
+    /// <summary>
+    /// Inflates into a buffer rented from <paramref name="pool"/> (or a new array when it is null). A positive
+    /// <paramref name="sizeHint"/> is the expected output size: the buffer starts at that size, so output of exactly
+    /// that size is returned as a whole array without growing or copying.
+    /// </summary>
+    public static ReadOnlyMemory<byte> Decode(ReadOnlyMemory<byte> data, int max, System.Buffers.ArrayPool<byte>? pool, int sizeHint = 0)
     {
         var span = data.Span;
         var start = 0;
@@ -27,32 +33,35 @@ internal static class Flate
 
         var input = new ReadOnlyMemoryStream(data[start..]);
         using var inflater = new DeflateStream(input, CompressionMode.Decompress);
-        var capacity = (int)Math.Min(max, Math.Max(4096L, (long)(data.Length - start) * 4));
-        var buffer = pool is null ? new byte[capacity] : pool.Rent(capacity);
+        var buffer = Allocate(InitialCapacity(data.Length - start, max, sizeHint), pool);
         var length = 0;
         try
         {
             while (true)
             {
-                if (length == Math.Min(buffer.Length, max))
+                var limit = Math.Min(buffer.Length, max);
+                if (length == limit)
                 {
+                    var next = inflater.ReadByte();
+                    if (next < 0)
+                    {
+                        break;
+                    }
+
                     if (length >= max)
                     {
-                        if (inflater.ReadByte() < 0)
-                        {
-                            break;
-                        }
-
                         throw new PdfFormatException($"A stream decodes to more than {max} bytes (PdfReadOptions.MaxDecodedStreamBytes).");
                     }
 
-                    var grown = pool is null ? new byte[(int)Math.Min(max, (long)buffer.Length * 2)] : pool.Rent((int)Math.Min(max, (long)buffer.Length * 2));
+                    var grown = Allocate((int)Math.Min(max, (long)buffer.Length * 2), pool);
                     buffer.AsSpan(0, length).CopyTo(grown);
                     pool?.Return(buffer);
                     buffer = grown;
+                    buffer[length++] = (byte)next;
+                    continue;
                 }
 
-                var read = inflater.Read(buffer, length, Math.Min(buffer.Length, max) - length);
+                var read = inflater.Read(buffer, length, limit - length);
                 if (read == 0)
                 {
                     break;
@@ -67,6 +76,18 @@ internal static class Flate
 
         return buffer.AsMemory(0, length);
     }
+
+    // A hint is trusted only up to the most deflate can expand its input, so a tiny stream cannot reserve a huge buffer.
+    private static int InitialCapacity(int compressed, int max, int sizeHint)
+    {
+        var capacity = sizeHint > 0
+            ? Math.Min(sizeHint, ((long)compressed * MaxDeflateRatio) + 1024)
+            : Math.Max(4096L, (long)compressed * 4);
+        return (int)Math.Clamp(capacity, 1, max);
+    }
+
+    private static byte[] Allocate(int size, System.Buffers.ArrayPool<byte>? pool) =>
+        pool is null ? GC.AllocateUninitializedArray<byte>(size) : pool.Rent(size);
 }
 
 /// <summary>A read-only, seekable stream over memory, without copying it.</summary>
