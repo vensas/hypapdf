@@ -61,6 +61,18 @@ public class FontTests
     }
 
     [Theory]
+    [InlineData("[]")]
+    [InlineData("[null]")]
+    [InlineData("5")]
+    public void Type0FontWithoutADescendantFontStillReadsText(string descendants)
+    {
+        using var doc = Document("BT /X 12 Tf 72 720 Td <0041> Tj ET",
+            $"<< /Type /Font /Subtype /Type0 /BaseFont /Broken /Encoding /Identity-H /DescendantFonts {descendants} >>");
+        Assert.NotNull(doc.Pages[0].ExtractText());
+        Assert.NotNull(doc.Pages[0].GetWords());
+    }
+
+    [Theory]
     [InlineData("UniJIS-UCS2-H", "<65E5672C>", "日本")]
     [InlineData("90ms-RKSJ-H", "<93FA967B41>", "日本A")]
     [InlineData("GBK-EUC-H", "<D6D0CEC4>", "中文")]

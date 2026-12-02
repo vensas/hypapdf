@@ -147,6 +147,9 @@ public class StructureTests
         Assert.Equal(2.5, array.GetNumber(1));
         Assert.Equal(PdfBoolean.True, array[4]);
         Assert.Equal(PdfObjectKind.Null, array[6].Kind);
+        Assert.Same(PdfNull.Instance, array.Get(7));
+        Assert.Same(PdfNull.Instance, array.Get(-1));
+        Assert.Throws<IndexOutOfRangeException>(() => array[7]);
         Assert.IsType<PdfReference>(dict.GetRaw("Ref"));
         Assert.Equal("Helvetica", dict.GetDictionary("Ref")!.GetName("BaseFont"));
         Assert.Equal(1, dict.GetDictionary("Nested")!.GetArray("K")!.Get(0) is PdfDictionary d ? d.GetInteger("Deep") : 0);

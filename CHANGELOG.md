@@ -37,6 +37,13 @@ All notable changes to Hypapdf are recorded here.
 - Developer CLI: `text` and `corpus` take `--layout`, `--structure` and `--no-artifacts`; `corpus` marks tagged files
   and `info` shows tagging; `time` measures reading order and, for tagged files, structure order.
 
+### Fixed
+
+- A Type 0 font with an empty `/DescendantFonts` array threw an `IndexOutOfRangeException` instead of falling back.
+  `PdfArray.Get` now returns `PdfNull` for an index outside the array, so short arrays in damaged files read as missing
+  entries everywhere (`/ID`, `/DecodeParms`, colour spaces, form options, destinations). Found by fuzzing the tagged
+  files of the pdf.js test suite.
+
 ### Changed
 
 - Text quality: over the 727 files of the pdf.js test suite that `pdftotext -raw` extracts text from, the word-level
