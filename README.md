@@ -51,6 +51,12 @@ foreach (var block in pdf.Pages[0].GetTextBlocks())
     Console.WriteLine($"{block.Bounds}: {block.Text}");          // block.Lines[i].Words[j].Bounds, FontName, ...
 }
 
+// Form fields: names, types, values, options and the pages they are on.
+foreach (var field in pdf.FormFields)
+{
+    Console.WriteLine($"{field.FullName} ({field.Type}, page {field.PageNumber}) = {field.Value}");
+}
+
 // Glyphs with their positions in user space (points, origin bottom left).
 foreach (var letter in pdf.Pages[0].GetLetters())
 {
@@ -72,6 +78,7 @@ password). In ASP.NET Core, read an upload with `await PdfDocument.OpenAsync(req
 | Metadata | Document information (title, author, subject, keywords, creator, producer, dates), XMP, version |
 | Layout | Words, lines and blocks with bounding boxes, font and rotation; reading order across columns (recursive XY cut on blocks), text in other directions laid out in its own frame |
 | Text | Content order with spaces and line breaks from glyph positions; simple fonts (standard encodings, Differences, Adobe Glyph List, built-in Type 1 encodings, Type 3), composite fonts (ToUnicode, embedded and predefined CMaps including Shift JIS, EUC, GBK, Big Five and UHC, embedded TrueType cmap and post tables), vertical writing, Form XObjects, annotation appearances such as filled-in form fields, fake-bold duplicates removed, Latin ligatures expanded |
+| Forms | AcroForm fields with inherited attributes: text, check box, radio group, push button, combo box, list box (multi-select) and signature; full names, values and defaults, options with export values and display texts, flags, tooltips, and each widget's page and rectangle. XFA-only forms are not read |
 | Object model | Dictionaries, arrays, streams, names, strings (PDFDocEncoding, UTF-16, UTF-8), numbers, references; `GetObject`, `Resolve`, `Catalog`, `Trailer` |
 
 ## API
@@ -81,6 +88,7 @@ password). In ASP.NET Core, read an upload with `await PdfDocument.OpenAsync(req
 | `PdfDocument.Open(path \| byte[] \| ReadOnlyMemory<byte> \| Stream, PdfReadOptions?)`, `OpenAsync(Stream, ...)` | Opens a document. Only the cross-reference data is read; everything else is parsed on first use. |
 | `PageCount`, `Pages`, `Info`, `Version`, `IsEncrypted`, `Permissions`, `WasRepaired`, `XmpMetadata` | Document properties. |
 | `ExtractText(PdfTextOptions?)` | Text of all pages, separated by `\f`. |
+| `FormFields` | The terminal fields of the interactive form (`PdfFormField`: `FullName`, `Type`, `Value`, `Values`, `IsChecked`, `Options`, `Widgets`, `PageNumber`, flags). |
 | `Catalog`, `Trailer`, `GetObject(int)`, `Resolve(PdfObject)` | The object model. |
 | `PdfPage.ExtractText(PdfTextOptions?)`, `GetLetters()` | Text of one page, or every glyph with its position, size and font. |
 | `PdfPage.GetWords(PdfTextOptions?)`, `GetTextBlocks(PdfTextOptions?)` | Words with bounding boxes in content order; blocks of lines of words in reading order. |

@@ -228,6 +228,7 @@ switch (args[0])
                     page.ExtractText();
                     _ = page.GetLetters().Count;
                     _ = page.GetTextBlocks().Count;
+                    _ = pdf.FormFields.Count;
                 }
             }
             catch (PdfException)
@@ -277,6 +278,27 @@ switch (args[0])
         if (obj is PdfStream stream && args.Length > 3)
         {
             Console.WriteLine(System.Text.Encoding.Latin1.GetString(stream.GetData()));
+        }
+
+        return 0;
+    }
+
+    case "fields":
+    {
+        var files = Directory.Exists(args[1]) ? Directory.GetFiles(args[1], "*.pdf").Order(StringComparer.Ordinal).ToArray() : [args[1]];
+        foreach (var file in files)
+        {
+            try
+            {
+                using var pdf = PdfDocument.Open(file);
+                foreach (var f in pdf.FormFields)
+                {
+                    Console.WriteLine($"{Path.GetFileName(file)}\t{f.FullName}\t{f.Type}\t{f.Value?.Replace('\n', ' ').Replace('\r', ' ')}");
+                }
+            }
+            catch (PdfException)
+            {
+            }
         }
 
         return 0;

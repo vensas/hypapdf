@@ -32,6 +32,8 @@ First version.
 - Layout: `PdfPage.GetWords` (words with bounding boxes, font, size and rotation), `PdfPage.GetTextBlocks`
   (`PdfTextBlock` and `PdfTextLine` in reading order) and `PdfTextOptions.Layout = PdfTextLayout.ReadingOrder` for
   multi-column text. Font ascent and descent come from the font descriptor.
+- Forms: `PdfDocument.FormFields` reads the AcroForm field tree (`PdfFormField`, `PdfFormFieldType`, `PdfFormOption`,
+  `PdfFormWidget`): full names, types, values and defaults, options, flags, tooltips and widget pages and rectangles.
 - Limits for untrusted input: `PdfReadOptions.MaxDecodedStreamBytes`, `MaxObjects` and `MaxFormDepth`; errors are
   reported as `PdfFormatException` and `PdfEncryptedException`.
 - Benchmarks against PdfPig, PDFium (PDFiumCore and Docnet.Core), iText, MuPDF.NET and PDFsharp on macOS and in a

@@ -111,6 +111,34 @@ def form_xobject():
     return buf.getvalue()
 
 
+def form():
+    """An AcroForm made by ReportLab, then filled in by pypdf."""
+    buf = io.BytesIO()
+    c = make_canvas(buf)
+    form = c.acroForm
+    c.setFont("Helvetica", 12)
+    c.drawString(72, 740, "Application")
+    form.textfield(name="name", tooltip="Full name", x=72, y=690, width=200, height=20, value="")
+    form.textfield(name="comments", x=72, y=600, width=300, height=60, fieldFlags="multiline", value="")
+    form.checkbox(name="subscribe", x=72, y=560, size=14, checked=False, buttonStyle="check")
+    form.checkbox(name="terms", x=72, y=540, size=14, checked=True, buttonStyle="check")
+    form.radio(name="size", value="small", selected=False, x=72, y=500, size=14)
+    form.radio(name="size", value="large", selected=False, x=100, y=500, size=14)
+    form.choice(name="country", options=[("Germany", "DE"), ("France", "FR")], value="DE", x=72, y=460, width=120, height=20)
+    form.listbox(name="colors", options=["red", "green", "blue"], value=["green"], x=72, y=380, width=120, height=60, fieldFlags="multiSelect")
+    c.showPage()
+    c.drawString(72, 740, "Second page")
+    form.textfield(name="signature_date", x=72, y=700, width=120, height=20, value="2026-12-02", fieldFlags="readOnly")
+    c.showPage()
+    c.save()
+    reader = PdfReader(io.BytesIO(buf.getvalue()))
+    writer = PdfWriter(clone_from=reader)
+    writer.update_page_form_field_values(writer.pages[0], {"name": "Erika Mustermann", "comments": "Line one\nLine two", "size": "/large"}, auto_regenerate=False)
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
 def encrypt(data, algorithm, user, owner):
     reader = PdfReader(io.BytesIO(data))
     writer = PdfWriter(clone_from=reader)
@@ -156,6 +184,7 @@ def main():
         "rotated.pdf": rotated(),
         "many-pages.pdf": many_pages(),
         "form-xobject.pdf": form_xobject(),
+        "acroform.pdf": form(),
     }
     if len(sys.argv) > 1:
         files["truetype.pdf"] = truetype(sys.argv[1])

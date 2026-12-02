@@ -28,6 +28,7 @@ public sealed class PdfDocument : IDisposable
     private readonly ObjectStore _store;
     private readonly Lazy<PdfPage[]> _pages;
     private readonly Lazy<PdfDocumentInfo> _info;
+    private readonly Lazy<IReadOnlyList<PdfFormField>> _formFields;
     private readonly FontCache _fonts;
 
     private PdfDocument(ReadOnlyMemory<byte> data, PdfReadOptions? options)
@@ -66,6 +67,7 @@ public sealed class PdfDocument : IDisposable
         Catalog = _store.Trailer.GetDictionary(PdfName.Root) ?? throw new PdfFormatException("The document catalog is missing.");
         _fonts = new FontCache(_store);
         _pages = new Lazy<PdfPage[]>(LoadPages, LazyThreadSafetyMode.ExecutionAndPublication);
+        _formFields = new Lazy<IReadOnlyList<PdfFormField>>(() => Forms.FormReader.Read(this), LazyThreadSafetyMode.ExecutionAndPublication);
         _info = new Lazy<PdfDocumentInfo>(() => new PdfDocumentInfo(_store.Trailer.GetDictionary(PdfName.Info)), LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
@@ -105,6 +107,12 @@ public sealed class PdfDocument : IDisposable
 
     /// <summary>The pages in order.</summary>
     public IReadOnlyList<PdfPage> Pages => _pages.Value;
+
+    /// <summary>
+    /// The terminal fields of the interactive form (AcroForm) in field-tree order, with names, types, values, options
+    /// and the pages they appear on; empty if the document has no form. XFA-only forms are not read.
+    /// </summary>
+    public IReadOnlyList<PdfFormField> FormFields => _formFields.Value;
 
     /// <summary>The raw XMP metadata stream of the catalog, or null.</summary>
     public byte[]? XmpMetadata => Catalog.GetStream(PdfName.Metadata)?.GetData();
