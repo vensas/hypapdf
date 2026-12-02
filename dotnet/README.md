@@ -170,7 +170,7 @@ per stream), `MaxObjects` (16 million), `MaxFormDepth` (32 levels of nested Form
 | `PdfPage.ExtractText(PdfTextOptions?)` | The page text in content order, or in reading order with `Layout = ReadingOrder`. |
 | `PdfPage.GetLetters()` | Every glyph (`PdfLetter`: `Value`, `X`, `Y`, `EndX`, `EndY`, `Width`, `FontSize`, `FontName`). |
 | `PdfPage.GetWords(PdfTextOptions?)` | The words in content order (`PdfWord`: `Text`, `Bounds`, `FontSize`, `FontName`, `Rotation`). |
-| `PdfPage.GetTextBlocks(PdfTextOptions?)` | Blocks in reading order (`PdfTextBlock`: `Text`, `Bounds`, `Lines`), each with lines (`PdfTextLine`: `Text`, `Bounds`, `Words`). On a tagged page, one or more blocks per paragraph, heading, list item or table cell in structure-tree order, then the text the tree does not refer to. |
+| `PdfPage.GetTextBlocks(PdfTextOptions?)` | Blocks in reading order (`PdfTextBlock`: `Text`, `Bounds`, `Lines`), each with lines (`PdfTextLine`: `Text`, `Bounds`, `Words`). On a tagged page, one or more blocks per paragraph, heading, list item or table cell in structure-tree order; text the tree does not refer to joins the tagged line it sits on or is placed by its height on the page. |
 
 `PdfTextOptions`: `Layout` (`PdfTextLayout.ContentOrder`, the fastest, or `ReadingOrder`), `MaxDegreeOfParallelism`
 (1; 0 = all processors), `IncludeAnnotations` (true), `WordGapRatio` (0.15 of the font size), `LineGapRatio` (0.5),
@@ -353,7 +353,8 @@ for ISO 32000-1 (756 pages), best of five on an Apple M1 Max under load. The raw
 - Reading order of untagged pages is geometric (columns and bands of blocks), and forms and complex tables may still
   come out in an order a person would not choose. It costs about twice the time of content order. Tagged pages follow
   the structure tree, but alternate text (`/Alt`), replacement text (`/ActualText`) and annotations the tree refers to
-  (`/OBJR`) are not used; untagged text and artifacts on a tagged page are placed by their position.
+  (`/OBJR`) are not used; untagged text and artifacts on a tagged page are placed by their position, and a word whose
+  glyphs run across two tagged elements without a gap is placed with the first.
 - Composite fonts that have neither a ToUnicode map nor an embedded TrueType cmap only map the ASCII range of the
   Adobe CJK collections; full CID-to-Unicode tables are not included.
 - Right-to-left text is returned in visual (drawing) order.

@@ -40,8 +40,7 @@ public sealed class PdfTextOptions
     public bool UseStructureTree { get; init; } = true;
 
     /// <summary>
-    /// Include text marked as an artifact (running headers and footers, page numbers, watermarks) in tagged documents
-    /// (default true). When false, it is left out of the text, the words and the blocks.
+    /// Include text marked as an artifact (running headers and footers, page numbers, watermarks) (default true). When false, it is left out of the text, the words and the blocks.
     /// </summary>
     public bool IncludeArtifacts { get; init; } = true;
 

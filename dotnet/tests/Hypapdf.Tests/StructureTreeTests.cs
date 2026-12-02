@@ -268,7 +268,7 @@ public class StructureTreeTests
             objects[100 + i] = i == Depth - 1 ? "<< /S /P /K 0 >>" : $"<< /S /Div /K {101 + i} 0 R >>";
         }
 
-        objects[21] = "<< /S /P /Pg 10 0 R /K [1 100 0 R] >>";
+        objects[21] = "<< /S /P /Pg 10 0 R /K [100 0 R 1] >>";
         var content = Text("1", 700, "shallow") + Text("0", 600, "deepest");
         using var doc = Tagged(content, "21 0 R", objects);
 
@@ -284,13 +284,12 @@ public class StructureTreeTests
             kids.Append("7 ");
         }
 
-        kids.Append("0]");
+        kids.Append("22 0 R]");
         var content = Text("0", 700, "zero") + Text("1", 600, "one");
-        using var doc = Tagged(content, "21 0 R", new() { [21] = $"<< /S /P /Pg 10 0 R /K {kids} >>" });
+        using var doc = Tagged(content, "21 0 R", new() { [21] = $"<< /S /P /Pg 10 0 R /K {kids} >>", [22] = "<< /S /P /Pg 10 0 R /K 0 >>" });
 
         Assert.Equal("zero\n\none", doc.Pages[0].ExtractText(Geometric));
-        var blocks = doc.Pages[0].GetTextBlocks();
-        Assert.Equal(["one", "zero"], blocks.Select(b => b.Text).OrderBy(t => t, StringComparer.Ordinal));
+        Assert.Equal(["zero", "one"], doc.Pages[0].GetTextBlocks().Select(b => b.Text));
     }
 
     [Fact]

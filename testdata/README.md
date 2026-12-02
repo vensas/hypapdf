@@ -16,6 +16,7 @@ did not write:
 | `encrypted-attachments.pdf` | pypdf | `attachments.pdf` encrypted with AES-128 and an explicit `/EFF` crypt filter; the owner password is `owner-secret` |
 | `truetype.pdf` | ReportLab | An embedded DejaVu Sans subset (German, Greek and Cyrillic text) |
 | `compressed.pdf` | pypdf | `basic.pdf` rewritten by pypdf |
+| `tagged.pdf` | `generate.py` by hand (ReportLab does not tag) | A tagged page drawn out of reading order: heading with a role-mapped type, a paragraph through an MCR and a `/Properties` MCID with a span, a 2x2 table, a Form XObject referenced by `/Stm`, a running header and a page number as artifacts |
 | `dejavu-subset.ttf` | fontTools | A DejaVu Sans subset (`GKüß Hello`) with a Unicode cmap and glyph names |
 | `dejavu-subset-post.ttf` | fontTools | The same subset without a cmap, so only the post table names the glyphs |
 | `encrypted-*.pdf` | pypdf | `basic.pdf` encrypted with RC4-40, RC4-128, AES-128, AES-256 (R6) and AES-256 (R5); the owner password is `owner-secret` |

@@ -309,6 +309,64 @@ def font_subsets(font_path):
     return with_cmap.getvalue(), names_only.getvalue()
 
 
+def tagged():
+    """A tagged PDF written by hand (ReportLab does not tag): drawing order differs from the structure order."""
+    form = b"/P <</MCID 0>> BDC BT /F1 10 Tf 72 300 Td (Text inside a form) Tj ET EMC"
+    content = (
+        b"/Artifact <</Type /Pagination /Subtype /Header>> BDC BT /F1 8 Tf 72 760 Td (Running header) Tj ET EMC\n"
+        b"/P <</MCID 2>> BDC BT /F1 10 Tf 72 600 Td (Second paragraph, drawn first.) Tj ET EMC\n"
+        b"/H1 <</MCID 0>> BDC BT /F1 16 Tf 72 700 Td (Tagged heading) Tj ET EMC\n"
+        b"/P /MC1 BDC BT /F1 10 Tf 72 660 Td (First paragraph with ) Tj ET EMC\n"
+        b"/Span <</MCID 3>> BDC BT /F1 10 Tf 172 660 Td (a span.) Tj ET EMC\n"
+        b"/TD <</MCID 5>> BDC BT /F1 10 Tf 72 500 Td (Monday) Tj ET EMC\n"
+        b"/TD <</MCID 6>> BDC BT /F1 10 Tf 72 488 Td (Tuesday) Tj ET EMC\n"
+        b"/TD <</MCID 7>> BDC BT /F1 10 Tf 200 500 Td (23) Tj ET EMC\n"
+        b"/TD <</MCID 8>> BDC BT /F1 10 Tf 200 488 Td (28) Tj ET EMC\n"
+        b"/Fm1 Do\n"
+        b"/Artifact BMC BT /F1 8 Tf 300 40 Td (Page 1) Tj ET EMC"
+    )
+    objects = {
+        1: b"<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 20 0 R /MarkInfo << /Marked true >> >>",
+        2: b"<< /Type /Pages /Kids [10 0 R] /Count 1 /MediaBox [0 0 612 792] >>",
+        3: b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+        10: b"<< /Type /Page /Parent 2 0 R /Contents 11 0 R /StructParents 0 /Resources << /Font << /F1 3 0 R >> "
+            b"/Properties << /MC1 << /MCID 1 >> >> /XObject << /Fm1 12 0 R >> >> >>",
+        11: (b"<< >>", content),
+        12: (b"<< /Type /XObject /Subtype /Form /BBox [0 0 612 792] /StructParents 1 /Resources << /Font << /F1 3 0 R >> >> >>", form),
+        20: b"<< /Type /StructTreeRoot /K 21 0 R /RoleMap << /Heading /H1 >> /ParentTreeNextKey 2 >>",
+        21: b"<< /Type /StructElem /S /Document /P 20 0 R /Pg 10 0 R /K [22 0 R 23 0 R 24 0 R 25 0 R 30 0 R] >>",
+        22: b"<< /Type /StructElem /S /Heading /P 21 0 R /K 0 >>",
+        23: b"<< /Type /StructElem /S /P /P 21 0 R /K [<< /Type /MCR /MCID 1 >> 26 0 R] >>",
+        26: b"<< /Type /StructElem /S /Span /P 23 0 R /K 3 >>",
+        24: b"<< /Type /StructElem /S /P /P 21 0 R /K 2 >>",
+        25: b"<< /Type /StructElem /S /Table /P 21 0 R /K [27 0 R 28 0 R] >>",
+        27: b"<< /Type /StructElem /S /TR /P 25 0 R /K [31 0 R 32 0 R] >>",
+        28: b"<< /Type /StructElem /S /TR /P 25 0 R /K [33 0 R 34 0 R] >>",
+        31: b"<< /Type /StructElem /S /TD /P 27 0 R /K 5 >>",
+        32: b"<< /Type /StructElem /S /TD /P 27 0 R /K 7 >>",
+        33: b"<< /Type /StructElem /S /TD /P 28 0 R /K 6 >>",
+        34: b"<< /Type /StructElem /S /TD /P 28 0 R /K 8 >>",
+        30: b"<< /Type /StructElem /S /P /P 21 0 R /K << /Type /MCR /Stm 12 0 R /MCID 0 >> >>",
+    }
+    out = io.BytesIO()
+    out.write(b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
+    offsets = {}
+    for number in sorted(objects):
+        offsets[number] = out.tell()
+        body = objects[number]
+        if isinstance(body, tuple):
+            head, data = body
+            body = head[:-2] + b" /Length %d >>\nstream\n" % len(data) + data + b"\nendstream"
+        out.write(b"%d 0 obj\n" % number + body + b"\nendobj\n")
+    size = max(objects) + 1
+    xref = out.tell()
+    out.write(b"xref\n0 %d\n0000000000 65535 f \n" % size)
+    for number in range(1, size):
+        out.write(b"%010d 00000 n \n" % offsets[number] if number in offsets else b"0000000000 65535 f \n")
+    out.write(b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (size, xref))
+    return out.getvalue()
+
+
 def main():
     files = {
         "basic.pdf": basic(),
@@ -319,6 +377,7 @@ def main():
         "images.pdf": images(),
         "navigation.pdf": navigation(),
         "attachments.pdf": attachments(),
+        "tagged.pdf": tagged(),
     }
     if len(sys.argv) > 1:
         files["truetype.pdf"] = truetype(sys.argv[1])

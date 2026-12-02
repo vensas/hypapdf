@@ -247,6 +247,7 @@ switch (args[0])
                     page.ExtractText();
                     _ = page.GetLetters().Count;
                     _ = page.GetTextBlocks().Count;
+                    page.ExtractText(new PdfTextOptions { Layout = PdfTextLayout.ReadingOrder, IncludeArtifacts = false });
                     _ = pdf.FormFields.Count;
                     _ = pdf.Outlines.Count;
                     _ = page.GetLinks().Count;

@@ -22,6 +22,20 @@ public class FixtureTests
         Assert.Equal("Second page, line one.\nSecond page, line two.", pdf.Pages[1].ExtractText());
     }
 
+    [Fact]
+    public async Task TaggedDocumentIsReadInStructureOrder()
+    {
+        using var pdf = await PdfDocument.OpenAsync(Path("tagged.pdf"));
+        Assert.True(pdf.IsTagged);
+        var page = pdf.Pages[0];
+        Assert.Equal(
+            "Tagged heading\n\nFirst paragraph with a span.\n\nSecond paragraph, drawn first.\n\nMonday\n\n23\n\nTuesday\n\n28\n\nText inside a form",
+            page.ExtractText(new PdfTextOptions { Layout = PdfTextLayout.ReadingOrder, IncludeArtifacts = false }));
+        Assert.StartsWith("Running header\n\nTagged heading", page.ExtractText(new PdfTextOptions { Layout = PdfTextLayout.ReadingOrder }), StringComparison.Ordinal);
+        Assert.EndsWith("Text inside a form\n\nPage 1", page.ExtractText(new PdfTextOptions { Layout = PdfTextLayout.ReadingOrder }), StringComparison.Ordinal);
+        Assert.Contains("Monday\nTuesday", page.ExtractText(new PdfTextOptions { Layout = PdfTextLayout.ReadingOrder, UseStructureTree = false }), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("encrypted-rc4-40.pdf")]
     [InlineData("encrypted-rc4-128.pdf")]

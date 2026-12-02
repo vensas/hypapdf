@@ -135,8 +135,9 @@ public sealed class PdfPage
     /// The text of the page as blocks of lines in reading order: words are grouped into lines by baseline, lines are
     /// split at column gaps and grouped into blocks, and the blocks are ordered column by column, top to bottom. On a
     /// page of a tagged PDF, the blocks follow the structure tree instead: the text of each block-level structure
-    /// element (paragraph, heading, list item, table cell) in tree order, followed by the text the tree does not refer
-    /// to (see <see cref="PdfTextOptions.UseStructureTree"/>).
+    /// element (paragraph, heading, list item, table cell) in tree order. Text the tree does not refer to joins a tagged
+    /// line it sits on, or is placed before the first tagged block that starts lower on the page (see
+    /// <see cref="PdfTextOptions.UseStructureTree"/>).
     /// </summary>
     /// <exception cref="PdfFormatException">A content stream cannot be decoded.</exception>
     public IReadOnlyList<PdfTextBlock> GetTextBlocks(PdfTextOptions? options = null)
