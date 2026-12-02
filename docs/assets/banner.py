@@ -11,13 +11,13 @@ import sys
 
 C, COLS, ROWS = 20, 48, 14
 W, H = C * COLS, C * ROWS
-LOWER = {
-    "h": ["10000", "10000", "10110", "11001", "10001", "10001", "10001", "00000", "00000"],
-    "y": ["00000", "00000", "10001", "10001", "10001", "10011", "01101", "00001", "01110"],
-    "p": ["00000", "00000", "11110", "10001", "10001", "10001", "11110", "10000", "10000"],
-    "a": ["00000", "00000", "01110", "00001", "01111", "10001", "01111", "00000", "00000"],
-    "d": ["00001", "00001", "01101", "10011", "10001", "10001", "01111", "00000", "00000"],
-    "f": ["00110", "01001", "01000", "11110", "01000", "01000", "01000", "00000", "00000"],
+FONT = {
+    "H": ["10001", "10001", "10001", "11111", "10001", "10001", "10001"],
+    "Y": ["10001", "10001", "01010", "00100", "00100", "00100", "00100"],
+    "P": ["11110", "10001", "10001", "11110", "10000", "10000", "10000"],
+    "A": ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
+    "D": ["11110", "10001", "10001", "10001", "10001", "10001", "11110"],
+    "F": ["11111", "10000", "10000", "11110", "10000", "10000", "10000"],
 }
 BG, HEAD, LINE, LABEL = "#140b0c", "#21110f", "#3a1d1c", "#8a5a57"
 WHITE, WHITE_HI = "#f3e9e7", "#ffffff"
@@ -30,10 +30,10 @@ TAGLINE = "%PDF-1.7  text \u00b7 layout \u00b7 forms \u00b7 images \u00b7 links"
 
 
 def banner():
-    """A pixel-art PDF page whose text lines are selected one after another, next to the hypapdf wordmark."""
+    """A pixel-art PDF page whose text lines are selected one after another, next to the HYPAPDF wordmark."""
     p = 10
     o = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" '
-         'aria-label="hypapdf: fast, dependency-free PDF reading" shape-rendering="crispEdges">']
+         'aria-label="Hypapdf: fast, dependency-free PDF reading" shape-rendering="crispEdges">']
     o.append("""<style>
 .t{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:17px;font-weight:600;fill:#e7b8b4}
 .h{animation:h 6s steps(1,end) infinite;opacity:0}
@@ -79,20 +79,18 @@ def banner():
         y += 2
     o.append(f'<rect x="{left*p}" y="{top*p}" width="1" height="{height*p}" fill="{PAPER_EDGE}" opacity=".4"/>')
 
-    # The wordmark in 14-pixel blocks, lowercase with ascenders and descenders: hypa in white, pdf in red. The top
-    # pixel of each column is drawn lighter, as in Hypaxel's banner.
-    s, x0, y0 = 14, 340, 30
-    for i, ch in enumerate("hypapdf"):
+    # The wordmark in 14-pixel blocks, uppercase as in Hypaxel's banner: HYPA in white, PDF in red, the top row
+    # drawn lighter.
+    s, x0, y0 = 14, 340, 58
+    for i, ch in enumerate("HYPAPDF"):
         red = i >= 4
-        glyph = LOWER[ch]
-        for r, row in enumerate(glyph):
+        for r, row in enumerate(FONT[ch]):
             for c, bit in enumerate(row):
                 if bit == "1":
-                    top_of_column = all(glyph[k][c] == "0" for k in range(r))
-                    fill = (RED_HI if top_of_column else RED) if red else (WHITE_HI if top_of_column else WHITE)
+                    fill = (RED_HI if r == 0 else RED) if red else (WHITE_HI if r == 0 else WHITE)
                     o.append(f'<rect x="{x0 + (i*6 + c)*s}" y="{y0 + r*s}" width="{s-1}" height="{s-1}" fill="{fill}"/>')
 
-    ty = y0 + 9 * s + 44
+    ty = y0 + 7 * s + 44
     o.append(f'<text class="t" x="{x0}" y="{ty}">{TAGLINE}</text>')
     o.append(f'<rect class="c" x="{x0 + len(TAGLINE) * 10.25 + 6:.0f}" y="{ty - 15}" width="10" height="19" fill="{RED_HI}"/>')
     o.append("</svg>")

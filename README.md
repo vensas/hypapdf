@@ -1,17 +1,29 @@
 <p align="center">
-  <img src="docs/assets/banner.svg" alt="hypapdf: fast, dependency-free PDF reading" width="100%">
+  <img src="docs/assets/banner.svg" alt="Hypapdf: fast, dependency-free PDF reading" width="100%">
 </p>
 
-# Hypapdf
+<p align="center">
+  <b>Fast, dependency-free PDF reading. Hypapdf opens PDFs, exposes their structure and metadata, decodes streams and
+  extracts text, words and reading order, form fields, images, bookmarks, links and embedded files (such as ZUGFeRD and
+  Factur-X invoice XML). It is safe for untrusted input, and thread-safe so pages can be read in parallel.</b>
+</p>
 
-**Fast, dependency-free PDF reading.** Hypapdf opens PDFs, exposes their structure and metadata, decodes streams and
-extracts text, words and reading order, form fields, images, bookmarks, links and embedded files (such as ZUGFeRD and Factur-X invoice XML). It is safe for untrusted input,
-and thread-safe so pages can be read in parallel.
+<p align="center">
+  <img alt=".NET 8 | 9 | 10 | 11" src="https://img.shields.io/badge/.NET-8_%7C_9_%7C_10_%7C_11-512bd4?style=flat-square">
+  <a href="https://www.nuget.org/packages/Hypapdf"><img alt="NuGet" src="https://img.shields.io/nuget/v/Hypapdf?style=flat-square"></a>
+  <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache_2.0-22c55e?style=flat-square"></a>
+</p>
 
-![.NET 8 | 9 | 10 | 11](https://img.shields.io/badge/.NET-8_%7C_9_%7C_10_%7C_11-512bd4?style=flat-square)
-[![License: Apache 2.0](https://img.shields.io/badge/license-Apache_2.0-22c55e?style=flat-square)](LICENSE)
+<p align="center">
+  <a href="https://hypapdf.libs.vensas.de"><b>Website</b></a> ·
+  <a href="dotnet/README.md">.NET</a> ·
+  <a href="#quick-look">Quick look</a> ·
+  <a href="#at-a-glance">At a glance</a> ·
+  <a href="#repository-layout">Repository layout</a> ·
+  <a href="#license">License</a>
+</p>
 
-[.NET](dotnet/README.md) · [Quick look](#quick-look) · [At a glance](#at-a-glance) · [Repository layout](#repository-layout) · [License](#license)
+---
 
 Hypapdf is a sibling of [Hypaxel](https://github.com/vensas/hypaxel), the streaming XLSX library, and follows the
 same rules: no runtime dependencies, reproducible benchmarks against the libraries you would otherwise use, and
