@@ -170,4 +170,4 @@ jobs:
           prerelease=()
           [ -n "$SUFFIX" ] && prerelease=(--prerelease)
           gh release create "$TAG" packages/*.*nupkg --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "Hypapdf $VERSION" --notes-file notes.md "${prerelease[@]}"
+            --notes-file notes.md "${prerelease[@]}"
