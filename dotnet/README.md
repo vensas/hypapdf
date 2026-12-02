@@ -115,7 +115,7 @@ password). In ASP.NET Core, read an upload with `await PdfDocument.OpenAsync(req
 | Pages | Page tree with inherited resources, media box, crop box and rotation; decoded content streams |
 | Metadata | Document information (title, author, subject, keywords, creator, producer, dates), XMP, header and catalog version, declared page count |
 | Layout | Words, lines and blocks with bounding boxes, font and rotation; reading order across columns (recursive XY cut on blocks), text in other directions laid out in its own frame |
-| Text | Content order with spaces and line breaks from glyph positions; simple fonts (standard encodings, Differences, Adobe Glyph List, built-in Type 1 encodings, Type 3), composite fonts (ToUnicode, embedded and predefined CMaps including Shift JIS, EUC, GBK, Big Five and UHC, embedded TrueType cmap and post tables), vertical writing, Form XObjects, annotation appearances such as filled-in form fields, fake-bold duplicates removed, Latin ligatures expanded |
+| Text | Content order with spaces and line breaks from glyph positions; simple fonts (standard encodings, Differences, Adobe Glyph List, built-in encodings of Type 1 and CFF programs, Type 3), composite fonts (ToUnicode, embedded and predefined CMaps including Shift JIS, EUC, JIS, GBK, Big Five and UHC, embedded TrueType cmap and post tables, the CID-to-Unicode tables of the Adobe-Japan1, GB1, CNS1, Korea1 and KR collections), vertical writing, Form XObjects, annotation appearances such as filled-in form fields, fake-bold duplicates removed, Latin ligatures expanded |
 | Images | Image XObjects (also inside Form XObjects and annotation appearances) and inline images, with the rectangle each covers on the page, size, colour space, bits per component and format; JPEG and JPEG 2000 data as stored; raw images in gray, RGB, CMYK, indexed and ICC-based spaces and image masks converted to PNG |
 | Navigation | Bookmarks (outline tree) and link annotations with explicit and named destinations (name tree and old-style /Dests), GoTo, GoToR, Launch and URI actions, fit types and coordinates |
 | Embedded files | The /EmbeddedFiles name tree, the catalog's associated files (/AF, PDF/A-3) and files attached to pages (file attachment annotations, with page and rectangle), with file name, description, MIME type, relationship (/AFRelationship), size, dates and checksum; contents decrypted (including the /EFF crypt filter) and decoded. ZUGFeRD 1.0 and 2.0, Factur-X and XRechnung invoices: standard, profile (conformance level), version and file name from the XMP declaration, with the usual file names as fallback |
@@ -344,10 +344,13 @@ produces garbage (custom encodings without ToUnicode), dot leaders, or annotatio
 - Reading order is geometric (columns and bands of blocks); it does not use the tagged-PDF structure tree, and forms
   and complex tables may still come out in an order a person would not choose. It costs about twice the time of
   content order.
-- Composite fonts that have neither a ToUnicode map nor an embedded TrueType cmap only map the ASCII range of the
-  Adobe CJK collections; full CID-to-Unicode tables are not included.
+- Composite fonts that have neither a ToUnicode map nor an embedded TrueType cmap get Unicode only for the Adobe CJK
+  collections (Japan1, GB1, CNS1, Korea1, KR), and only when the CIDs are known: with an Identity or embedded CMap,
+  not with predefined CMaps other than the Unicode, Shift JIS, EUC, JIS, GBK, Big Five and UHC ones. CIDs of CFF
+  programs are not read from the font program.
 - Right-to-left text is returned in visual (drawing) order.
-- CFF font programs are not parsed for built-in encodings.
+- Built-in encodings of CFF programs that use the predefined Expert or Expert Subset charsets with a custom encoding
+  are not read.
 - Images are not decoded from JPEG, JPEG 2000, JBIG2 or CCITT (their bytes are returned as stored), soft masks are
   not applied in `ToPng`, and images that only serve as soft masks are not listed.
 - File attachment annotations that only refer to an external file (no embedded file stream) are not listed, and
@@ -383,4 +386,4 @@ layout and the rules for changes.
 ## License
 
 Apache License 2.0, copyright vensas GmbH. Third-party data (the Adobe Glyph List, the standard encodings and
-Core14 metrics) is listed in [NOTICE](../NOTICE).
+Core14 metrics, the CFF standard strings, Adobe's CJK ToUnicode mapping resources) is listed in [NOTICE](../NOTICE).

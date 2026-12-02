@@ -12,6 +12,22 @@ All notable changes to Hypapdf are recorded here.
   document-level embedded files. Annotations that only refer to an external file are skipped. Over the pdf.js test
   suite, Hypapdf now finds every embedded file that Poppler's `pdfdetach` lists.
 - `hypapdf-cli attachments` also lists and extracts the files attached to pages, with `page <n>` in the last column.
+- Chinese, Japanese and Korean text from composite fonts without a ToUnicode map: the CIDs of the Adobe-Japan1,
+  Adobe-GB1, Adobe-CNS1, Adobe-Korea1 and Adobe-KR collections map to Unicode through Adobe's ToUnicode mapping
+  resources (`mapping-resources-pdf`, BSD-3-Clause), where the font has no embedded TrueType cmap that maps the
+  glyph. Before, only the ASCII range was mapped. Variation selectors are dropped. The tables add 97 KiB to the
+  assembly. A collection's table is decoded on its first use (under 1 ms once warm, 0.2 to 0.4 MiB), so documents
+  without such fonts don't load any.
+- Composite fonts with the predefined JIS CMaps `H` and `V` decode their two-byte codes as JIS X 0208.
+- Simple fonts with an embedded CFF program (`/FontFile3` with `/Subtype /Type1C` or `/OpenType`) use the font's
+  built-in encoding when the font dictionary names no base encoding, as Poppler does: custom CFF encodings (formats 0
+  and 1, with supplements), the Expert encoding, and glyph names from the charset and the String INDEX.
+  `Differences` still apply on top.
+
+### Changed
+
+- Text quality: over the 727 files of the pdf.js test suite that `pdftotext -raw` extracts text from, the word-level
+  F1 against it rises from 0.9371 to 0.9378; 11 files improve and none gets worse.
 
 ## 0.3.1 (2026-12-02)
 
