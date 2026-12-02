@@ -2,7 +2,7 @@
 
 All notable changes to Hypapdf are recorded here.
 
-## 0.3.1 (unreleased)
+## 0.3.1 (2026-12-02)
 
 ### Changed
 
