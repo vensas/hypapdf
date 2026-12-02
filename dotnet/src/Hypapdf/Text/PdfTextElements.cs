@@ -14,13 +14,22 @@ public enum PdfTextLayout
     /// reading order: columns left to right, top to bottom. Blocks are separated by an empty line.
     /// </summary>
     ReadingOrder,
+
+    /// <summary>
+    /// Like <see cref="ReadingOrder"/>, but the pages of a tagged PDF follow its structure tree: one or more blocks per
+    /// paragraph, heading, list item or table cell, in the author's order, so tables are read row by row. Pages of
+    /// untagged documents, documents whose tags are marked as suspect, and pages whose text is mostly not tagged are
+    /// laid out as in <see cref="ReadingOrder"/>.
+    /// </summary>
+    StructureOrder,
 }
 
 /// <summary>A word: glyphs on one baseline with no gap between them.</summary>
 public sealed class PdfWord
 {
-    internal PdfWord(string text, PdfRectangle bounds, double fontSize, string fontName, double rotation, double baselineX, double baselineY, double endX, double endY)
+    internal PdfWord(string text, PdfRectangle bounds, double fontSize, string fontName, double rotation, double baselineX, double baselineY, double endX, double endY, Text.MarkedContent marked)
     {
+        Marked = marked;
         Text = text;
         Bounds = bounds;
         FontSize = fontSize;
@@ -54,6 +63,9 @@ public sealed class PdfWord
     internal double EndX { get; }
 
     internal double EndY { get; }
+
+    /// <summary>The marked-content sequence of the word's first glyph.</summary>
+    internal Text.MarkedContent Marked { get; }
 
     /// <inheritdoc/>
     public override string ToString() => Text;

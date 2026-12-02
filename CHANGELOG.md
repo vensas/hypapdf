@@ -23,6 +23,19 @@ All notable changes to Hypapdf are recorded here.
   built-in encoding when the font dictionary names no base encoding, as Poppler does: custom CFF encodings (formats 0
   and 1, with supplements), the Expert encoding, and glyph names from the charset and the String INDEX.
   `Differences` still apply on top.
+- Reading order of tagged PDFs: the new `PdfTextLayout.StructureOrder` follows the structure tree in `ExtractText`
+  and `GetTextBlocks`. Each paragraph, heading, list item or table cell becomes one or more blocks in tree order, so
+  tables are read row by row and forms in the author's order. Marked content is matched through MCIDs in the page
+  content, MCR dictionaries, Form XObjects (`/Stm`) and role maps; text the tree does not refer to is placed by
+  position. Untagged documents, documents whose tags are marked as suspect, and pages where less than half of the text
+  is tagged are laid out as in `ReadingOrder`. The tree is read once per document with a depth limit, a visited set and
+  a budget of one million entries, so hostile trees stay linear. On tagged documents it costs 1.4 to 1.6 times
+  `ReadingOrder`. `ContentOrder` and `ReadingOrder` give the same output as before.
+- `PdfTextOptions.IncludeArtifacts` (default true) leaves out text marked as an artifact, such as running headers,
+  footers and page numbers, in content order, words and reading order.
+- `PdfDocument.IsTagged` tells whether a document has a structure tree.
+- Developer CLI: `text` and `corpus` take `--layout`, `--structure` and `--no-artifacts`; `corpus` marks tagged files
+  and `info` shows tagging; `time` measures reading order and, for tagged files, structure order.
 
 ### Changed
 

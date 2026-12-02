@@ -28,8 +28,16 @@ public sealed class PdfTextOptions
     /// </summary>
     public bool IncludeAnnotations { get; init; } = true;
 
-    /// <summary>The order of the text: <see cref="PdfTextLayout.ContentOrder"/> (the default) or <see cref="PdfTextLayout.ReadingOrder"/>.</summary>
+    /// <summary>
+    /// The order of the text: <see cref="PdfTextLayout.ContentOrder"/> (the default), <see cref="PdfTextLayout.ReadingOrder"/>
+    /// or <see cref="PdfTextLayout.StructureOrder"/>.
+    /// </summary>
     public PdfTextLayout Layout { get; init; } = PdfTextLayout.ContentOrder;
+
+    /// <summary>
+    /// Include text marked as an artifact (running headers and footers, page numbers, watermarks) (default true). When false, it is left out of the text, the words and the blocks.
+    /// </summary>
+    public bool IncludeArtifacts { get; init; } = true;
 
     internal static PdfTextOptions Default { get; } = new();
 }

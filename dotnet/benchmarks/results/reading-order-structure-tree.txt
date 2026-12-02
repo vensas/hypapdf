@@ -1,0 +1,81 @@
+# Reading order from the structure tree of tagged PDFs (Hypapdf 0.4.0), 2026-12-02
+# Apple M1 Max (10 cores), 64 GB, macOS 26, .NET 10 runtime (SDK 11.0.100); load average 10 to 25 during the runs
+# pdf.js test suite: mozilla/pdf.js test/pdfs at b46b47f (2026-12-01), 1,110 files; pdftotext 26.06.0 (Poppler)
+
+## Agreement with pdftotext (word bigrams)
+# Reference: `pdftotext -enc UTF-8 <file>` (Poppler's reading-order mode). Candidate:
+# `hypapdf-cli corpus <dir> --out <dir> --layout` before (main, ac71b1c) and after this change.
+# Both texts are split at whitespace; the score is the F1 of the multisets of adjacent word pairs, summed over the
+# files (weighted by length). Files where pdftotext returns no text are left out.
+
+                                      before   after
+all files with text (587)             0.9068   0.9067
+tagged files with text (75 of 93)     0.9431   0.9415
+files whose output changed (25)       0.9034   0.8897
+
+# Every untagged file gives byte-identical reading-order output; content order is byte-identical for all files;
+# `--layout` (ReadingOrder) is byte-identical to the old reading order for all files; "after" above is `--structure`
+# (StructureOrder), which was the default reading order of this branch when these figures were measured.
+# Change in shared bigrams per changed file (after minus before, then the reference's bigram count):
+   -46     737 chrome-text-selection-markedContent   sidebar first, two columns no longer merged, table by rows
+   -37    1895 prefilled_f1040                       form read in the author's order
+   -16      32 bug2014080                            table by rows (pdftotext reads it by columns)
+    -5      54 issue16500                            table of form fields by rows
+    -2     513 bug1997343
+    -2      44 bug2009627
+    -2      26 issue20324
+     2      85 issue12706
+    11     430 160F-2019
+    23     302 pdfjs_wikipedia
+# The other 15 changed files have the same bigrams (only block breaks moved).
+
+## Time: `hypapdf-cli time <file>` (5 runs; each opens the document, so the one-time walk of the tree is included)
+irs-f1040 (2 pages)
+  reading order 30,5 ms (10508 chars)
+  reading order without the structure tree 13,6 ms (10290 chars)
+  reading order 12,9 ms (10508 chars)
+  reading order without the structure tree 8,7 ms (10290 chars)
+  reading order 14,9 ms (10508 chars)
+  reading order without the structure tree 8,4 ms (10290 chars)
+  reading order 13,6 ms (10508 chars)
+  reading order without the structure tree 8,3 ms (10290 chars)
+  reading order 19,1 ms (10508 chars)
+  reading order without the structure tree 10,9 ms (10290 chars)
+irs-p17 (142 pages)
+  reading order 785,1 ms (1004949 chars)
+  reading order without the structure tree 307,9 ms (990703 chars)
+  reading order 268,9 ms (1004949 chars)
+  reading order without the structure tree 152,8 ms (990703 chars)
+  reading order 212,0 ms (1004949 chars)
+  reading order without the structure tree 148,6 ms (990703 chars)
+  reading order 229,2 ms (1004949 chars)
+  reading order without the structure tree 148,4 ms (990703 chars)
+  reading order 233,3 ms (1004949 chars)
+  reading order without the structure tree 149,4 ms (990703 chars)
+iso32000-2008 (756 pages)
+  reading order 1100,3 ms (2037626 chars)
+  reading order without the structure tree 284,0 ms (2035527 chars)
+  reading order 439,6 ms (2037626 chars)
+  reading order without the structure tree 256,8 ms (2035527 chars)
+  reading order 420,6 ms (2037626 chars)
+  reading order without the structure tree 257,2 ms (2035527 chars)
+  reading order 468,6 ms (2037626 chars)
+  reading order without the structure tree 256,9 ms (2035527 chars)
+  reading order 428,3 ms (2037626 chars)
+  reading order without the structure tree 257,2 ms (2035527 chars)
+# Best of five: 12.9 against 8.3 ms, 212 against 148 ms, 421 against 257 ms (1.4 to 1.6 times).
+
+## Content order (`hypapdf-cli interp <file>`, interpret(text), last runs): unchanged
+irs-p17        main 63.3 / 63.8 ms    this change 64.2 / 65.0 ms
+iso32000-2008  main 84.1 / 84.2 ms    this change 84.2 / 84.1 ms
+
+## Untagged document (freeculture.pdf, 352 pages), load average 20 to 25, best of the runs
+# `interp` interpret(text): main 30.2 ms, this change 25.3 ms
+# `time` reading order: main 81.8 ms, this change 78.0 ms; content-order text allocation 1.8 MiB on both
+# The machine was too loaded to compare single runs; the best values show no slowdown.
+
+## Fuzzing
+# fuzz ../testdata 2000 1 (includes tagged.pdf): 0 unexpected exceptions
+# fuzz <pdf.js test/pdfs> 5000 3: 0 unexpected exceptions
+# fuzz <the 93 tagged pdf.js files> 20000 7: 1 unexpected exception (IndexOutOfRangeException in the PdfFont
+#   constructor, issue10301.pdf iteration 17187); main at ac71b1c gives the same result (#19)

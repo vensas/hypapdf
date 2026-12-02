@@ -15,8 +15,9 @@ internal readonly struct Glyph
     public readonly double DirectionX;
     public readonly double DirectionY;
     public readonly PdfFont Font;
+    public readonly MarkedContent Marked;
 
-    public Glyph(string text, double x, double y, double endX, double endY, double size, double directionX, double directionY, PdfFont font)
+    public Glyph(string text, double x, double y, double endX, double endY, double size, double directionX, double directionY, PdfFont font, MarkedContent marked)
     {
         Text = text;
         X = x;
@@ -27,7 +28,19 @@ internal readonly struct Glyph
         DirectionX = directionX;
         DirectionY = directionY;
         Font = font;
+        Marked = marked;
     }
+}
+
+/// <summary>
+/// The marked-content sequence a glyph belongs to: the innermost marked-content id with the stream it is scoped to (null
+/// for the page's content, else the Form XObject), and whether an enclosing sequence is an /Artifact.
+/// </summary>
+internal readonly record struct MarkedContent(PdfStream? Stream, int Mcid, bool Artifact)
+{
+    public static MarkedContent None => new(null, -1, false);
+
+    public bool HasMcid => Mcid >= 0;
 }
 
 internal interface IGlyphSink
@@ -37,6 +50,9 @@ internal interface IGlyphSink
 
     /// <summary>True if the sink wants glyphs; otherwise text-showing operators are skipped.</summary>
     bool CollectsGlyphs { get; }
+
+    /// <summary>True if the sink reads <see cref="Glyph.Marked"/>; otherwise marked-content operators are skipped.</summary>
+    bool CollectsMarkedContent { get; }
 
     void Add(in Glyph glyph);
 
@@ -72,6 +88,11 @@ internal sealed class ContentInterpreter<TSink>
     private Matrix _tm = Matrix.Identity;
     private Matrix _tlm = Matrix.Identity;
     private readonly List<FontLookup> _fontLookups = [];
+    private readonly List<MarkedContent> _marked = [];
+    private int _markedBase;
+    private int _markedOverflow;
+    private MarkedContent _current = MarkedContent.None;
+    private PdfStream? _contentStream;
 
     public ContentInterpreter(PdfDocument document) => Reset(document);
 
@@ -97,6 +118,7 @@ internal sealed class ContentInterpreter<TSink>
         _fontLookups.Clear();
         _activeForms.Clear();
         _stack.Clear();
+        ResetMarkedContent();
         _count = 0;
         if (_operands.Length <= MaxSpareOperands && _scratch.Length <= MaxSpareScratch)
         {
@@ -112,6 +134,16 @@ internal sealed class ContentInterpreter<TSink>
         _state = State.Initial;
         _tm = Matrix.Identity;
         _tlm = Matrix.Identity;
+        ResetMarkedContent();
+    }
+
+    private void ResetMarkedContent()
+    {
+        _marked.Clear();
+        _markedBase = 0;
+        _markedOverflow = 0;
+        _current = MarkedContent.None;
+        _contentStream = null;
     }
 
     private enum OperandKind : byte
@@ -122,7 +154,7 @@ internal sealed class ContentInterpreter<TSink>
         HexString,
         ArrayStart,
         ArrayEnd,
-        Other,
+        Dictionary,
     }
 
     public void Run(ReadOnlyMemory<byte> content, PdfDictionary resources, ref TSink sink) => Run(content.Span, resources, ref sink, 0);
@@ -158,9 +190,13 @@ internal sealed class ContentInterpreter<TSink>
                     Push(OperandKind.ArrayEnd, 0, 0, 0);
                     continue;
                 case TokenKind.DictStart:
+                {
+                    var dictStart = lexer.TokenStart;
                     SkipDictionary(ref lexer);
-                    Push(OperandKind.Other, 0, 0, 0);
+                    Push(OperandKind.Dictionary, 0, dictStart, lexer.Position - dictStart);
                     continue;
+                }
+
                 case TokenKind.Keyword:
                     Execute(ref lexer, data, resources, ref sink, depth);
                     _count = 0;
@@ -269,6 +305,102 @@ internal sealed class ContentInterpreter<TSink>
             case 2:
                 ExecuteTwo(op[0], op[1], ref lexer, data, resources, ref sink, depth);
                 return;
+            case 3 when sink.CollectsMarkedContent:
+                if (op.SequenceEqual("BDC"u8))
+                {
+                    BeginMarkedContent(data, resources, withProperties: true);
+                }
+                else if (op.SequenceEqual("BMC"u8))
+                {
+                    BeginMarkedContent(data, resources, withProperties: false);
+                }
+                else if (op.SequenceEqual("EMC"u8))
+                {
+                    EndMarkedContent();
+                }
+
+                return;
+        }
+    }
+
+    private void BeginMarkedContent(ReadOnlySpan<byte> data, PdfDictionary resources, bool withProperties)
+    {
+        if (_marked.Count - _markedBase >= MaxStateDepth)
+        {
+            _markedOverflow++;
+            return;
+        }
+
+        _marked.Add(_current);
+        var tagAt = withProperties ? _count - 2 : _count - 1;
+        var artifact = _current.Artifact
+            || ((uint)tagAt < (uint)_count && _operands[tagAt].Kind == OperandKind.Name && data.Slice(_operands[tagAt].Start, _operands[tagAt].Length).SequenceEqual("Artifact"u8));
+        var mcid = -1;
+        if (withProperties && _count >= 1)
+        {
+            var properties = _operands[_count - 1];
+            if (properties.Kind == OperandKind.Dictionary)
+            {
+                mcid = InlineMcid(data.Slice(properties.Start, properties.Length));
+            }
+            else if (properties.Kind == OperandKind.Name)
+            {
+                var name = _store.Names.InternEscaped(data.Slice(properties.Start, properties.Length));
+                var value = resources.GetDictionary("Properties")?.GetDictionary(name.Value)?.GetInteger("MCID", -1) ?? -1;
+                mcid = value is >= 0 and <= int.MaxValue ? (int)value : -1;
+            }
+        }
+
+        _current = mcid >= 0 ? new MarkedContent(_contentStream, mcid, artifact) : _current with { Artifact = artifact };
+    }
+
+    private void EndMarkedContent()
+    {
+        if (_markedOverflow > 0)
+        {
+            _markedOverflow--;
+        }
+        else if (_marked.Count > _markedBase)
+        {
+            _current = _marked[^1];
+            _marked.RemoveAt(_marked.Count - 1);
+        }
+    }
+
+    /// <summary>The /MCID entry of an inline property dictionary (nested dictionaries are skipped); -1 if there is none.</summary>
+    private static int InlineMcid(ReadOnlySpan<byte> dictionary)
+    {
+        var lexer = new Lexer(dictionary);
+        var depth = 0;
+        var afterKey = false;
+        while (true)
+        {
+            switch (lexer.Next())
+            {
+                case TokenKind.End:
+                    return -1;
+                case TokenKind.DictStart:
+                    depth++;
+                    afterKey = false;
+                    continue;
+                case TokenKind.DictEnd:
+                    depth--;
+                    if (depth <= 0)
+                    {
+                        return -1;
+                    }
+
+                    afterKey = false;
+                    continue;
+                case TokenKind.Name when depth == 1:
+                    afterKey = !afterKey && lexer.Token.SequenceEqual("MCID"u8);
+                    continue;
+                case TokenKind.Integer when afterKey:
+                    return lexer.IntValue is >= 0 and <= int.MaxValue ? (int)lexer.IntValue : -1;
+                default:
+                    afterKey = false;
+                    continue;
+            }
         }
     }
 
@@ -543,7 +675,7 @@ internal sealed class ContentInterpreter<TSink>
                 var x = (m.A * tx) + baseX;
                 var y = (m.B * tx) + baseY;
                 tx += ((widths[code] * fontSize) + charSpacing + (code == 32 ? wordSpacing : 0)) * hScale;
-                sink.Add(new Glyph(unicode[code] ?? string.Empty, x, y, (m.A * tx) + baseX, (m.B * tx) + baseY, size, dirX, dirY, font));
+                sink.Add(new Glyph(unicode[code] ?? string.Empty, x, y, (m.A * tx) + baseX, (m.B * tx) + baseY, size, dirX, dirY, font, _current));
             }
 
             _tm = _tm.Translate(tx, 0);
@@ -568,7 +700,7 @@ internal sealed class ContentInterpreter<TSink>
 
             var endX = (m.A * tx) + (m.C * (ty + rise)) + m.E;
             var endY = (m.B * tx) + (m.D * (ty + rise)) + m.F;
-            sink.Add(new Glyph(font.ToUnicode(code), x, y, endX, endY, size, dirX, dirY, font));
+            sink.Add(new Glyph(font.ToUnicode(code), x, y, endX, endY, size, dirX, dirY, font, _current));
         }
 
         _tm = _tm.Translate(tx, ty);
@@ -602,6 +734,7 @@ internal sealed class ContentInterpreter<TSink>
     {
         _state = State.Initial;
         _stack.Clear();
+        ResetMarkedContent();
         RunForm(form, PdfDictionary.Empty, placement, ref sink, 0);
     }
 
@@ -618,6 +751,11 @@ internal sealed class ContentInterpreter<TSink>
         var savedTlm = _tlm;
         var savedOperands = _operands;
         var savedCount = _count;
+        var savedMarkedBase = _markedBase;
+        var savedMarkedCount = _marked.Count;
+        var savedOverflow = _markedOverflow;
+        var savedMarked = _current;
+        var savedStream = _contentStream;
         var ownsOperands = false;
         PooledData content = default;
         try
@@ -632,6 +770,9 @@ internal sealed class ContentInterpreter<TSink>
             }
 
             _state.Ctm = ctm;
+            _contentStream = form;
+            _markedBase = _marked.Count;
+            _markedOverflow = 0;
             _operands = _spareOperands.Count > 0 ? _spareOperands.Pop() : new Operand[64];
             ownsOperands = true;
             Run(content.Memory.Span, form.Dictionary.GetDictionary(PdfName.Resources) ?? resources, ref sink, depth + 1);
@@ -655,6 +796,15 @@ internal sealed class ContentInterpreter<TSink>
 
             _operands = savedOperands;
             _count = savedCount;
+            if (_marked.Count > savedMarkedCount)
+            {
+                _marked.RemoveRange(savedMarkedCount, _marked.Count - savedMarkedCount);
+            }
+
+            _markedBase = savedMarkedBase;
+            _markedOverflow = savedOverflow;
+            _current = savedMarked;
+            _contentStream = savedStream;
         }
     }
 

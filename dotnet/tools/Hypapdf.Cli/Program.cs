@@ -12,7 +12,7 @@ switch (args[0])
     case "text":
     {
         using var pdf = await PdfDocument.OpenAsync(args[1]);
-        Console.Write(pdf.ExtractText(new PdfTextOptions { Layout = args.Contains("--layout") ? PdfTextLayout.ReadingOrder : PdfTextLayout.ContentOrder }));
+        Console.Write(pdf.ExtractText(TextOptions(args)));
         return 0;
     }
 
@@ -23,6 +23,7 @@ switch (args[0])
         Console.WriteLine($"Pages:     {pdf.PageCount}");
         Console.WriteLine($"Encrypted: {pdf.IsEncrypted}");
         Console.WriteLine($"Repaired:  {pdf.WasRepaired}");
+        Console.WriteLine($"Tagged:    {pdf.IsTagged}");
         Console.WriteLine($"Title:     {pdf.Info.Title}");
         Console.WriteLine($"Producer:  {pdf.Info.Producer}");
         Console.WriteLine($"Invoice:   {pdf.ElectronicInvoice}");
@@ -125,6 +126,17 @@ switch (args[0])
             }
 
             Console.WriteLine($"  reading order {sw.Elapsed.TotalMilliseconds:F1} ms ({layoutChars} chars)");
+            if (pdf.IsTagged)
+            {
+                sw.Restart();
+                long structureChars = 0;
+                foreach (var page in pdf.Pages)
+                {
+                    structureChars += page.ExtractText(new PdfTextOptions { Layout = PdfTextLayout.StructureOrder }).Length;
+                }
+
+                Console.WriteLine($"  structure order {sw.Elapsed.TotalMilliseconds:F1} ms ({structureChars} chars)");
+            }
         }
 
         return 0;
@@ -235,6 +247,7 @@ switch (args[0])
                     page.ExtractText();
                     _ = page.GetLetters().Count;
                     _ = page.GetTextBlocks().Count;
+                    page.ExtractText(new PdfTextOptions { Layout = PdfTextLayout.StructureOrder, IncludeArtifacts = false });
                     _ = pdf.FormFields.Count;
                     _ = pdf.Outlines.Count;
                     _ = page.GetLinks().Count;
@@ -409,7 +422,8 @@ switch (args[0])
 
     case "corpus":
     {
-        var outDir = args.Length > 3 && args[2] == "--out" ? args[3] : null;
+        var outDir = Array.IndexOf(args, "--out") is var outAt and >= 0 && outAt + 1 < args.Length ? args[outAt + 1] : null;
+        var corpusOptions = TextOptions(args);
         if (outDir is not null)
         {
             Directory.CreateDirectory(outDir);
@@ -424,13 +438,13 @@ switch (args[0])
             try
             {
                 using var pdf = await PdfDocument.OpenAsync(file);
-                var text = pdf.ExtractText();
+                var text = pdf.ExtractText(corpusOptions);
                 if (outDir is not null)
                 {
                     File.WriteAllText(Path.Combine(outDir, Path.GetFileNameWithoutExtension(file) + ".txt"), text);
                 }
 
-                Console.WriteLine($"ok   {sw.Elapsed.TotalMilliseconds,8:F1} ms {pdf.PageCount,5} p {text.Length,9} c {(pdf.WasRepaired ? "R" : " ")} {Path.GetFileName(file)}");
+                Console.WriteLine($"ok   {sw.Elapsed.TotalMilliseconds,8:F1} ms {pdf.PageCount,5} p {text.Length,9} c {(pdf.WasRepaired ? "R" : " ")}{(pdf.IsTagged ? "T" : " ")} {Path.GetFileName(file)}");
             }
             catch (Exception e)
             {
@@ -447,3 +461,11 @@ switch (args[0])
         Console.Error.WriteLine($"unknown command {args[0]}");
         return 2;
 }
+
+static PdfTextOptions TextOptions(string[] args) => new()
+{
+    Layout = args.Contains("--structure") ? PdfTextLayout.StructureOrder
+        : args.Contains("--layout") ? PdfTextLayout.ReadingOrder
+        : PdfTextLayout.ContentOrder,
+    IncludeArtifacts = !args.Contains("--no-artifacts"),
+};
