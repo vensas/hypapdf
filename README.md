@@ -27,13 +27,13 @@ input treated as hostile.
 
 Text extraction from 8 public documents (31 MiB, 1,298 pages), Apple M1 Max, .NET 10 on macOS, one thread:
 
-| Library | Extract text | Open + page count |
-| --- | ---: | ---: |
-| **Hypapdf** | **283 ms** | **23 ms** |
-| PDFium (PDFiumCore) | 1,503 ms | 30 ms |
-| PdfPig | 2,053 ms | 108 ms |
-| iText | 3,057 ms | 624 ms |
-| Docnet (PDFium) | 3,214 ms | 39 ms |
+| Library | Extract text | Peak memory | Open + page count |
+| --- | ---: | ---: | ---: |
+| **Hypapdf** | **272 ms** | **100 MiB** | **18 ms** |
+| PDFium (PDFiumCore) | 1,510 ms | 137 MiB | 31 ms |
+| PdfPig | 2,250 ms | 257 MiB | 100 ms |
+| iText | 3,123 ms | 409 MiB | 659 ms |
+| Docnet (PDFium) | 3,186 ms | 170 MiB | 38 ms |
 
 The .NET README has the full comparison (Linux, emulated x86-64, MuPDF.NET, the pdf.js test suite), the methodology
 and the limits of these figures.

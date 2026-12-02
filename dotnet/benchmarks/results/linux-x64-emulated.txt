@@ -1,28 +1,31 @@
-# linux/amd64 container emulated with Rosetta on the M1 Max (Podman), .NET 10.0.404 SDK, 2026-12-01. Emulated: compare ratios, not absolute times.
-# podman build --platform linux/amd64 -t hypapdf-bench-amd64 -f dotnet/benchmarks/Containerfile dotnet && podman run --rm --platform linux/amd64 hypapdf-bench-amd64 benchmarks/run.sh --runs 3 --task text --task open
-corpus: /src/benchmarks/corpus (8 files, 31M); runs: 3; 10.0.404
-Hypapdf      text                498.5 ms      62.0 MiB/s  alloc      75.8 MiB  files 8/8  chars 3242398
-  peak RSS 173 MiB
-Hypapdf      open                 45.8 ms     675.6 MiB/s  alloc      31.3 MiB  files 8/8  chars 1298
-  peak RSS 133 MiB
-PdfPig       text               3295.5 ms       9.4 MiB/s  alloc    2451.1 MiB  files 8/8  chars 3240995
-  peak RSS 293 MiB
-PdfPig       open                235.4 ms     131.4 MiB/s  alloc     132.9 MiB  files 8/8  chars 1298
-  peak RSS 225 MiB
-Docnet       text               4269.2 ms       7.2 MiB/s  alloc      15.5 MiB  files 8/8  chars 3242385
-  peak RSS 150 MiB
-Docnet       open                 56.0 ms     552.0 MiB/s  alloc       0.0 MiB  files 8/8  chars 1298
+# Linux x86-64 emulated (linux/amd64 Debian container in Podman, Rosetta, 8 vCPUs of an M1 Max), .NET 10.0.404 SDK, 2026-12-02, Hypapdf 0.2.0
+# emulated: only the ratios mean anything; podman run --rm --platform linux/amd64 hypapdf-bench-amd64
+corpus: /src/benchmarks/corpus (8 files, 31M); runs: 5; 10.0.404
+Hypapdf      open                 52.0 ms     594.5 MiB/s  alloc       6.0 MiB  files 8/8  chars 1298
+  peak RSS 109 MiB
+Hypapdf      text                481.1 ms      64.3 MiB/s  alloc      27.4 MiB  files 8/8  chars 3242398
+  peak RSS 138 MiB
+Hypapdf      text-parallel       217.9 ms     141.9 MiB/s  alloc      37.2 MiB  files 8/8  chars 3242398
+  peak RSS 171 MiB
+PdfPig       open                153.3 ms     201.8 MiB/s  alloc     132.9 MiB  files 8/8  chars 1298
+  peak RSS 234 MiB
+PdfPig       text               3457.2 ms       8.9 MiB/s  alloc    2451.1 MiB  files 8/8  chars 3240995
+  peak RSS 298 MiB
+Docnet       open                 55.1 ms     561.6 MiB/s  alloc       0.0 MiB  files 8/8  chars 1298
   peak RSS 120 MiB
-PDFium       text               4013.3 ms       7.7 MiB/s  alloc       8.0 MiB  files 8/8  chars 3242385
-  peak RSS 132 MiB
-PDFium       open                 48.5 ms     637.1 MiB/s  alloc       0.0 MiB  files 8/8  chars 1298
+Docnet       text               4619.0 ms       6.7 MiB/s  alloc      15.5 MiB  files 8/8  chars 3242385
+  peak RSS 151 MiB
+PDFium       open                 53.3 ms     580.6 MiB/s  alloc       0.0 MiB  files 8/8  chars 1298
   peak RSS 101 MiB
-iText        text               5200.5 ms       5.9 MiB/s  alloc    6598.3 MiB  files 8/8  chars 3240994
-  peak RSS 425 MiB
-iText        open               1069.6 ms      28.9 MiB/s  alloc     464.5 MiB  files 8/8  chars 1298
-  peak RSS 365 MiB
-MuPDF        text              13441.3 ms       2.3 MiB/s  alloc    1863.2 MiB  files 8/8  chars 3175479
-  peak RSS 235 MiB
-MuPDF        open                 55.0 ms     562.4 MiB/s  alloc       0.0 MiB  files 8/8  chars 1298
-  peak RSS 140 MiB
-PDFsharp     open               1629.5 ms      19.0 MiB/s  alloc     799.3 MiB  files 8/8  chars 1298
+PDFium       text               3999.4 ms       7.7 MiB/s  alloc       8.0 MiB  files 8/8  chars 3242385
+  peak RSS 132 MiB
+iText        open               1033.1 ms      29.9 MiB/s  alloc     464.5 MiB  files 8/8  chars 1298
+  peak RSS 344 MiB
+iText        text               5160.8 ms       6.0 MiB/s  alloc    6642.3 MiB  files 8/8  chars 3240994
+  peak RSS 434 MiB
+MuPDF        open                 55.5 ms     556.9 MiB/s  alloc       0.0 MiB  files 8/8  chars 1298
+  peak RSS 142 MiB
+MuPDF        text              13105.6 ms       2.4 MiB/s  alloc    1863.2 MiB  files 8/8  chars 3175479
+  peak RSS 241 MiB
+PDFsharp     open               1612.6 ms      19.2 MiB/s  alloc     799.3 MiB  files 8/8  chars 1298
+  peak RSS 321 MiB
