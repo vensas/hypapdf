@@ -26,7 +26,8 @@ internal sealed partial class PdfFont
     private readonly bool _identityToUnicode;
     private readonly Dictionary<int, string>? _glyphUnicode;
     private readonly ushort[]? _cidToGid;
-    private readonly bool _cjkCollection;
+    private readonly string? _collection;
+    private CidToUnicode? _collectionTable;
     private readonly ConcurrentDictionary<int, string>? _legacyCache;
 
     private PdfFont(string name)
@@ -46,6 +47,7 @@ internal sealed partial class PdfFont
         ShiftJis,
         Euc,
         Gbk,
+        Jis,
     }
 
     public static PdfFont Fallback { get; } = new(string.Empty);
@@ -97,6 +99,7 @@ internal sealed partial class PdfFont
                 return b;
             case CodeKind.Double:
             case CodeKind.Utf16:
+            case CodeKind.Jis:
                 length = 2;
                 break;
             case CodeKind.CMap:
@@ -160,6 +163,7 @@ internal sealed partial class PdfFont
         {
             CodeKind.Utf16 => code is >= 0xD800 and <= 0xDFFF ? string.Empty : CachedChar(code),
             CodeKind.ShiftJis or CodeKind.Euc or CodeKind.Gbk when _legacyEncoding is not null => LegacyDecode(code),
+            CodeKind.Jis when _legacyEncoding is not null => LegacyDecode(code | 0x8080),
             _ => GlyphUnicode(code),
         };
     }
@@ -196,7 +200,13 @@ internal sealed partial class PdfFont
             }
         }
 
-        return _cjkCollection && cid is >= 1 and <= 95 ? CachedChar(cid + 31) : string.Empty;
+        if (_collection is null)
+        {
+            return string.Empty;
+        }
+
+        _collectionTable ??= CidToUnicode.ForOrdering(_collection);
+        return _collectionTable?.Lookup(cid) ?? string.Empty;
     }
 
     private int CidOf(int code)

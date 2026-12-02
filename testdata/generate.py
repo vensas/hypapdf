@@ -266,6 +266,83 @@ def attachments():
     return out.getvalue()
 
 
+def page_attachments():
+    """Files attached to pages through file attachment annotations, next to a link and an external file reference."""
+    from pypdf.generic import (
+        ArrayObject,
+        DecodedStreamObject,
+        DictionaryObject,
+        FloatObject,
+        NameObject,
+        NumberObject,
+        TextStringObject,
+    )
+
+    buf = io.BytesIO()
+    c = make_canvas(buf)
+    c.setFont("Helvetica", 12)
+    c.drawString(72, 720, "Quarterly report with the figures attached")
+    c.showPage()
+    c.setFont("Helvetica", 12)
+    c.drawString(72, 720, "Notes on the second page")
+    c.linkURL("https://example.com/", (72, 700, 200, 714))
+    c.showPage()
+    c.save()
+    writer = PdfWriter(clone_from=PdfReader(io.BytesIO(buf.getvalue())))
+
+    def rect(*values):
+        return ArrayObject([FloatObject(v) for v in values])
+
+    def attach(page, file_name, data, bounds, contents, extra):
+        stream = DecodedStreamObject()
+        stream.set_data(data)
+        stream[NameObject("/Type")] = NameObject("/EmbeddedFile")
+        for key, value in extra.items():
+            stream[NameObject(key)] = value
+        stream = stream.flate_encode()
+        spec = DictionaryObject({
+            NameObject("/Type"): NameObject("/Filespec"),
+            NameObject("/F"): TextStringObject(file_name),
+            NameObject("/UF"): TextStringObject(file_name),
+            NameObject("/EF"): DictionaryObject({NameObject("/F"): writer._add_object(stream)}),
+        })
+        add_annotation(page, bounds, contents, writer._add_object(spec))
+
+    def add_annotation(page, bounds, contents, spec):
+        annotation = DictionaryObject({
+            NameObject("/Type"): NameObject("/Annot"),
+            NameObject("/Subtype"): NameObject("/FileAttachment"),
+            NameObject("/Rect"): bounds,
+            NameObject("/Contents"): TextStringObject(contents),
+            NameObject("/Name"): NameObject("/Paperclip"),
+            NameObject("/FS"): spec,
+        })
+        page = writer.pages[page]
+        annots = page.get("/Annots")
+        if annots is None:
+            annots = ArrayObject()
+            page[NameObject("/Annots")] = annots
+        annots.append(writer._add_object(annotation))
+
+    figures = b"quarter,revenue\nQ1,120\nQ2,135\n"
+    attach(0, "figures.csv", figures, rect(500, 700, 520, 724), "Quarterly figures", {
+        "/Subtype": NameObject("/text/csv"),
+        "/Params": DictionaryObject({
+            NameObject("/Size"): NumberObject(len(figures)),
+            NameObject("/CreationDate"): TextStringObject("D:20261201093000Z"),
+        }),
+    })
+    attach(1, "Anhänge/Notiz ü.txt", "Notiz zur zweiten Seite".encode("utf-8"), rect(300, 650, 320, 674), "Notiz", {})
+    external = DictionaryObject({
+        NameObject("/Type"): NameObject("/Filespec"),
+        NameObject("/F"): TextStringObject("external.pdf"),
+    })
+    add_annotation(1, rect(300, 600, 320, 624), "External file", writer._add_object(external))
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
 def encrypt(data, algorithm, user, owner, embedded_file_filter=None):
     reader = PdfReader(io.BytesIO(data))
     writer = PdfWriter(clone_from=reader)
@@ -377,6 +454,7 @@ def main():
         "images.pdf": images(),
         "navigation.pdf": navigation(),
         "attachments.pdf": attachments(),
+        "page-attachments.pdf": page_attachments(),
         "tagged.pdf": tagged(),
     }
     if len(sys.argv) > 1:
@@ -387,6 +465,7 @@ def main():
         files[f"encrypted-{name}.pdf"] = encrypt(plain, algorithm, "", "owner-secret")
         files[f"encrypted-{name}-password.pdf"] = encrypt(plain, algorithm, "user-secret", "owner-secret")
     files["encrypted-attachments.pdf"] = encrypt(files["attachments.pdf"], "AES-128", "", "owner-secret", "/StdCF")
+    files["encrypted-page-attachments.pdf"] = encrypt(files["page-attachments.pdf"], "AES-128", "", "owner-secret", "/StdCF")
     files["compressed.pdf"] = object_streams(plain)
     for name, data in files.items():
         (HERE / name).write_bytes(data)

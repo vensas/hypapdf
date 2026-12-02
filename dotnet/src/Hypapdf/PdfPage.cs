@@ -188,6 +188,13 @@ public sealed class PdfPage
     /// </summary>
     public IReadOnlyList<PdfLink> GetLinks() => _document.Navigation.ReadLinks(this);
 
+    /// <summary>
+    /// The files attached to the page through file attachment annotations, in annotation order, with their rectangles.
+    /// Annotations that only refer to an external file (no embedded file stream) are skipped.
+    /// <see cref="PdfDocument.EmbeddedFiles"/> does not include these files.
+    /// </summary>
+    public IReadOnlyList<PdfFileAttachment> GetFileAttachments() => Attachments.EmbeddedFileReader.ReadPage(this);
+
     /// <summary>Every glyph drawn on the page, in content order, with its position in user space.</summary>
     /// <exception cref="PdfFormatException">A content stream cannot be decoded.</exception>
     public IReadOnlyList<PdfLetter> GetLetters()

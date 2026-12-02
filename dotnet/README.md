@@ -90,6 +90,12 @@ foreach (var file in pdf.EmbeddedFiles)
     Console.WriteLine($"{file.FileName} ({file.MimeType}, {file.Relationship}): {file.GetData().Length} bytes");
 }
 
+// Files attached to a page (file attachment annotations), with their position.
+foreach (var attachment in pdf.Pages[0].GetFileAttachments())
+{
+    Console.WriteLine($"{attachment.File.FileName} on page {attachment.PageNumber} at {attachment.Bounds}: {attachment.Contents}");
+}
+
 // Glyphs with their positions in user space (points, origin bottom left).
 foreach (var letter in pdf.Pages[0].GetLetters())
 {
@@ -110,10 +116,10 @@ password). In ASP.NET Core, read an upload with `await PdfDocument.OpenAsync(req
 | Pages | Page tree with inherited resources, media box, crop box and rotation; decoded content streams |
 | Metadata | Document information (title, author, subject, keywords, creator, producer, dates), XMP, header and catalog version, declared page count |
 | Layout | Words, lines and blocks with bounding boxes, font and rotation; reading order across columns (recursive XY cut on blocks), text in other directions laid out in its own frame; tagged PDFs read in the order of their structure tree (`StructureOrder`) (marked content, MCR and Form XObject references, role maps), with artifacts such as running headers optionally left out |
-| Text | Content order with spaces and line breaks from glyph positions; simple fonts (standard encodings, Differences, Adobe Glyph List, built-in Type 1 encodings, Type 3), composite fonts (ToUnicode, embedded and predefined CMaps including Shift JIS, EUC, GBK, Big Five and UHC, embedded TrueType cmap and post tables), vertical writing, Form XObjects, annotation appearances such as filled-in form fields, fake-bold duplicates removed, Latin ligatures expanded |
+| Text | Content order with spaces and line breaks from glyph positions; simple fonts (standard encodings, Differences, Adobe Glyph List, built-in encodings of Type 1 and CFF programs, Type 3), composite fonts (ToUnicode, embedded and predefined CMaps including Shift JIS, EUC, JIS, GBK, Big Five and UHC, embedded TrueType cmap and post tables, the CID-to-Unicode tables of the Adobe-Japan1, GB1, CNS1, Korea1 and KR collections), vertical writing, Form XObjects, annotation appearances such as filled-in form fields, fake-bold duplicates removed, Latin ligatures expanded |
 | Images | Image XObjects (also inside Form XObjects and annotation appearances) and inline images, with the rectangle each covers on the page, size, colour space, bits per component and format; JPEG and JPEG 2000 data as stored; raw images in gray, RGB, CMYK, indexed and ICC-based spaces and image masks converted to PNG |
 | Navigation | Bookmarks (outline tree) and link annotations with explicit and named destinations (name tree and old-style /Dests), GoTo, GoToR, Launch and URI actions, fit types and coordinates |
-| Embedded files | The /EmbeddedFiles name tree and the catalog's associated files (/AF, PDF/A-3), with file name, description, MIME type, relationship (/AFRelationship), size, dates and checksum; contents decrypted (including the /EFF crypt filter) and decoded. ZUGFeRD 1.0 and 2.0, Factur-X and XRechnung invoices: standard, profile (conformance level), version and file name from the XMP declaration, with the usual file names as fallback |
+| Embedded files | The /EmbeddedFiles name tree, the catalog's associated files (/AF, PDF/A-3) and files attached to pages (file attachment annotations, with page and rectangle), with file name, description, MIME type, relationship (/AFRelationship), size, dates and checksum; contents decrypted (including the /EFF crypt filter) and decoded. ZUGFeRD 1.0 and 2.0, Factur-X and XRechnung invoices: standard, profile (conformance level), version and file name from the XMP declaration, with the usual file names as fallback |
 | Forms | AcroForm fields with inherited attributes: text, check box, radio group, push button, combo box, list box (multi-select) and signature; full names, values and defaults, options with export values and display texts, flags, tooltips, and each widget's page and rectangle. XFA-only forms are not read |
 | Object model | Dictionaries, arrays, streams, names, strings (PDFDocEncoding, UTF-16, UTF-8), numbers, references; `GetObject`, `Resolve`, `Catalog`, `Trailer` |
 
@@ -223,7 +229,9 @@ and every page of an untagged document, are laid out exactly as with `ReadingOrd
 | --- | --- |
 | `PdfDocument.EmbeddedFiles` | The embedded files (`PdfEmbeddedFile`): the `/EmbeddedFiles` name tree in name order, then files only the catalog's `/AF` lists. |
 | `PdfDocument.GetEmbeddedFile(string)` | The file whose `Name` or `FileName` matches, exactly first and then ignoring case; null if there is none. |
-| `Name`, `FileName` | The name-tree key (null for `/AF`-only files), and the file name without any directory part. |
+| `PdfPage.GetFileAttachments()` | The files attached to the page through file attachment annotations, in annotation order (`PdfFileAttachment`); annotations without an embedded file stream are skipped. `EmbeddedFiles` does not include them. |
+| `PdfFileAttachment.PageNumber`, `Bounds`, `Contents`, `File`, `Dictionary` | The page, the annotation rectangle (`/Rect`), the annotation's text (`/Contents`), the attached file (`PdfEmbeddedFile`) and the annotation dictionary. |
+| `Name`, `FileName` | The name-tree key (null for `/AF`-only and page-attached files), and the file name without any directory part. |
 | `Description`, `MimeType` | The description (`/Desc`) and the MIME type (`/Subtype`), such as `text/xml`. |
 | `Relationship`, `IsAssociatedWithDocument` | `PdfFileRelationship` (`/AFRelationship`: `Unspecified`, `Source`, `Data`, `Alternative`, `Supplement`, `EncryptedPayload`, `FormData`, `Schema`), and whether the catalog's `/AF` lists the file. |
 | `Size`, `CreationDate`, `ModificationDate`, `Checksum` | What `/Params` declares; the checksum is not verified. |
@@ -356,14 +364,17 @@ for ISO 32000-1 (756 pages), best of five on an Apple M1 Max under load. The raw
   structure tree of tagged pages, but alternate text (`/Alt`), replacement text (`/ActualText`) and annotations the tree refers to
   (`/OBJR`) are not used; untagged text and artifacts on a tagged page are placed by their position, and a word whose
   glyphs run across two tagged elements without a gap is placed with the first.
-- Composite fonts that have neither a ToUnicode map nor an embedded TrueType cmap only map the ASCII range of the
-  Adobe CJK collections; full CID-to-Unicode tables are not included.
+- Composite fonts that have neither a ToUnicode map nor an embedded TrueType cmap get Unicode only for the Adobe CJK
+  collections (Japan1, GB1, CNS1, Korea1, KR), and only when the CIDs are known: with an Identity or embedded CMap,
+  not with predefined CMaps other than the Unicode, Shift JIS, EUC, JIS, GBK, Big Five and UHC ones. CIDs of CFF
+  programs are not read from the font program.
 - Right-to-left text is returned in visual (drawing) order.
-- CFF font programs are not parsed for built-in encodings.
+- Built-in encodings of CFF programs that use the predefined Expert or Expert Subset charsets with a custom encoding
+  are not read.
 - Images are not decoded from JPEG, JPEG 2000, JBIG2 or CCITT (their bytes are returned as stored), soft masks are
   not applied in `ToPng`, and images that only serve as soft masks are not listed.
-- Embedded files attached to pages as file attachment annotations are not listed; neither are associated files of
-  pages or structure elements. Declared checksums are not verified. The invoice XML is returned as bytes; it is not
+- File attachment annotations that only refer to an external file (no embedded file stream) are not listed, and
+  associated files of pages or structure elements are not read. Declared checksums are not verified. The invoice XML is returned as bytes; it is not
   parsed or validated against the ZUGFeRD, Factur-X or XRechnung schemas.
 - Files larger than 2 GB and public-key encryption are not supported.
 
@@ -383,7 +394,7 @@ The developer CLI (`tools/Hypapdf.Cli`, run from `dotnet/`):
 | `fonts <file>`, `font <file> <name>`, `ttf <file> <name>` | Lists the fonts per page; dumps one font of page 1 with its ToUnicode map; inspects an embedded TrueType program. |
 | `letters <file>` | The first glyphs of each page with code points, positions and fonts. |
 | `content <file> [page]`, `xobjects <file> <page>`, `object <file> <number>` | Dumps a page's content stream, its XObjects, or one indirect object. |
-| `fields`, `images`, `outline`, `attachments [--extract <dir>]` `<file\|dir>` | Lists form fields, images, bookmarks or embedded files of a file or every PDF in a directory; `--extract` saves the attachments. |
+| `fields`, `images`, `outline`, `attachments [--extract <dir>]` `<file\|dir>` | Lists form fields, images, bookmarks or embedded files (document-level, then those attached to pages, with `page <n>` in the last column) of a file or every PDF in a directory; `--extract` saves the attachments. |
 | `time <file>`, `interp <file>` | Times opening, page tree, decoding and text extraction (reading order, and structure order for tagged files), or the content interpreter alone. |
 | `corpus <dir> [--out <dir>] [--layout] [--structure] [--no-artifacts]` | Extracts the text of every PDF in a directory, reporting failures, time and tagged files (`T`); `--out` saves the text, the other flags work as for `text`. |
 | `fuzz <dir> [iterations] [seed]` | Mutates the PDFs of a directory and reports exceptions that are not `PdfException` and slow cases. |
@@ -395,4 +406,4 @@ layout and the rules for changes.
 ## License
 
 Apache License 2.0, copyright vensas GmbH. Third-party data (the Adobe Glyph List, the standard encodings and
-Core14 metrics) is listed in [NOTICE](../NOTICE).
+Core14 metrics, the CFF standard strings, Adobe's CJK ToUnicode mapping resources) is listed in [NOTICE](../NOTICE).

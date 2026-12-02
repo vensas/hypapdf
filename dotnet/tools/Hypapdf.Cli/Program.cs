@@ -398,10 +398,12 @@ switch (args[0])
             try
             {
                 using var pdf = await PdfDocument.OpenAsync(file);
-                foreach (var attachment in pdf.EmbeddedFiles)
+                var attachments = pdf.EmbeddedFiles.Select(f => (File: f, Page: ""))
+                    .Concat(pdf.Pages.SelectMany(p => p.GetFileAttachments()).Select(a => (a.File, Page: $"\tpage {a.PageNumber}")));
+                foreach (var (attachment, page) in attachments)
                 {
                     var data = attachment.GetData();
-                    Console.WriteLine($"{Path.GetFileName(file)}\t{attachment.FileName}\t{attachment.MimeType}\t{attachment.Relationship}\t{data.Length}");
+                    Console.WriteLine($"{Path.GetFileName(file)}\t{attachment.FileName}\t{attachment.MimeType}\t{attachment.Relationship}\t{data.Length}{page}");
                     if (extract is not null && attachment.FileName.Length > 0)
                     {
                         Directory.CreateDirectory(extract);

@@ -67,8 +67,11 @@ internal sealed partial class PdfFont
         if (_toUnicode is null && !_identityToUnicode && _codeKind is CodeKind.Double or CodeKind.CMap)
         {
             LoadGlyphUnicode(descendant, store, out _glyphUnicode, out _cidToGid);
-            var ordering = descendant.GetDictionary(PdfName.CIDSystemInfo)?.GetText("Ordering");
-            _cjkCollection = ordering is "Japan1" or "GB1" or "CNS1" or "Korea1";
+            if (_codeKind == CodeKind.CMap || IsIdentity(encodingName))
+            {
+                var ordering = descendant.GetDictionary(PdfName.CIDSystemInfo)?.GetText("Ordering");
+                _collection = CidToUnicode.IsCollection(ordering) ? ordering : null;
+            }
         }
 
         _defaultWidth = descendant.GetNumber(PdfName.DW, 1000) / 1000;
@@ -180,6 +183,12 @@ internal sealed partial class PdfFont
         {
             codePage = 950;
             return CodeKind.Gbk;
+        }
+
+        if (name is "H" or "V")
+        {
+            codePage = 20932;
+            return CodeKind.Jis;
         }
 
         if (name is "EUC-H" or "EUC-V")
@@ -317,7 +326,8 @@ internal sealed partial class PdfFont
         var baseTable = Encodings.ByName(baseEncoding);
         if (baseTable is null)
         {
-            var builtIn = descriptor is null ? null : Type1Encoding(descriptor.GetStream(PdfName.FontFile), store);
+            var builtIn = descriptor is null ? null
+                : Type1Encoding(descriptor.GetStream(PdfName.FontFile), store) ?? CffBuiltInEncoding(descriptor.GetStream(PdfName.FontFile3), store);
             baseTable = builtIn
                 ?? (standard == "Symbol" ? Encodings.Symbol
                     : standard == "ZapfDingbats" ? Encodings.ZapfDingbats
@@ -449,6 +459,25 @@ internal sealed partial class PdfFont
 
         var space = _simpleWidths[32];
         SpaceWidth = space > 0 ? space : 0.25;
+    }
+
+    /// <summary>The built-in encoding of an embedded CFF font program (Type1C or OpenType), or null.</summary>
+    private static string?[]? CffBuiltInEncoding(PdfStream? fontFile, ObjectStore store)
+    {
+        if (fontFile is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var decoded = StreamDecoder.DecodePooled(fontFile, store);
+            return CffEncoding.Read(decoded.Memory.Span);
+        }
+        catch (PdfFormatException)
+        {
+            return null;
+        }
     }
 
     /// <summary>The built-in encoding of an embedded Type 1 font program (<c>dup code /name put</c>), or null.</summary>
