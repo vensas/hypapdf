@@ -107,6 +107,7 @@ password). In ASP.NET Core, read an upload with `await PdfDocument.OpenAsync(req
 | --- | --- |
 | `PdfDocument.OpenAsync(path \| Stream, PdfReadOptions?, CancellationToken)`, `Open(byte[] \| ReadOnlyMemory<byte> \| Stream, PdfReadOptions?)` | Opens a document; files are read asynchronously, data already in memory synchronously. Only the cross-reference data is read; everything else is parsed on first use. |
 | `PageCount`, `Pages`, `Info`, `Version`, `IsEncrypted`, `Permissions`, `WasRepaired`, `XmpMetadata` | Document properties. |
+| `DeclaredPageCount` | The page count the file declares (`/Count`), without walking the page tree; null if missing or implausible. A damaged file can declare a wrong count, so `PageCount` (which walks the tree) is the one that always matches `Pages`. |
 | `ExtractText(PdfTextOptions?)` | Text of all pages, separated by `\f`. |
 | `Outlines` | The bookmark tree (`PdfOutlineItem`: `Title`, `PageNumber`, `Uri`, `Destination`, `Children`, `IsOpen`). |
 | `FormFields` | The terminal fields of the interactive form (`PdfFormField`: `FullName`, `Type`, `Value`, `Values`, `IsChecked`, `Options`, `Widgets`, `PageNumber`, flags). |

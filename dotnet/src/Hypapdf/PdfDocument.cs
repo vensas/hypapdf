@@ -109,6 +109,26 @@ public sealed class PdfDocument : IDisposable
     /// <summary>The number of pages.</summary>
     public int PageCount => _pages.Value.Length;
 
+    /// <summary>
+    /// The page count the document declares (/Count of the page tree root), read without walking the page tree; null
+    /// if it is missing or implausible. Cheaper than <see cref="PageCount"/> for large documents, but a damaged file
+    /// may declare a wrong count, so only <see cref="PageCount"/> is guaranteed to match <see cref="Pages"/>. Once the
+    /// pages have been read, this is <see cref="PageCount"/>.
+    /// </summary>
+    public int? DeclaredPageCount
+    {
+        get
+        {
+            if (_pages.IsValueCreated)
+            {
+                return _pages.Value.Length;
+            }
+
+            var count = Catalog.GetDictionary(PdfName.Pages)?.GetInteger(PdfName.Count, -1) ?? -1;
+            return count >= 0 && count < Math.Max(_store.Count, 1) ? (int)count : null;
+        }
+    }
+
     /// <summary>The pages in order.</summary>
     public IReadOnlyList<PdfPage> Pages => _pages.Value;
 

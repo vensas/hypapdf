@@ -273,6 +273,29 @@ public class StructureTests
         Assert.True(allocated < 20100 * 24, $"opening allocated {allocated} bytes for 20100 objects");
     }
 
+    [Fact]
+    public void DeclaredPageCountReadsTheRootCountWithoutWalking()
+    {
+        using var pdf = PdfDocument.Open(TestPdf.WithPages("a", "b", "c").Build());
+        Assert.Equal(3, pdf.DeclaredPageCount);
+        Assert.Equal(3, pdf.PageCount);
+    }
+
+    [Theory]
+    [InlineData("/Count 2", 2, 3)]
+    [InlineData("/Count 99999999", null, 3)]
+    [InlineData("/Count -4", null, 3)]
+    [InlineData("", null, 3)]
+    public void DeclaredPageCountIsWhatTheFileSaysUntilThePagesAreRead(string count, int? declared, int pages)
+    {
+        var bytes = TestPdf.WithPages("a", "b", "c").Build();
+        var text = Encoding.Latin1.GetString(bytes).Replace("/Count 3", count, StringComparison.Ordinal);
+        using var pdf = PdfDocument.Open(Encoding.Latin1.GetBytes(FixStartXref(text)));
+        Assert.Equal(declared, pdf.DeclaredPageCount);
+        Assert.Equal(pages, pdf.PageCount);
+        Assert.Equal(pages, pdf.DeclaredPageCount);
+    }
+
     private static string FixStartXref(string text)
     {
         var xref = text.LastIndexOf("\nxref\n", StringComparison.Ordinal) + 1;
