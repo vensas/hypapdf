@@ -158,4 +158,194 @@ public class FontTests
         Assert.Equal(3, letters[0].Width, 3);
         Assert.Equal(723, letters[0].Y, 3);
     }
+
+    [Theory]
+    [InlineData("Japan1", 1200, "一")]
+    [InlineData("Japan1", 843, "あ")]
+    [InlineData("GB1", 4000, "姓")]
+    [InlineData("CNS1", 1000, "汗")]
+    [InlineData("Korea1", 1000, "ャ")]
+    [InlineData("KR", 1000, "래")]
+    public void CjkCollectionsWithoutToUnicode(string ordering, int cid, string expected)
+    {
+        using var doc = CidFont(ordering, "Identity-H", $"<{cid:X4}{cid + 1:X4}>");
+        var text = doc.Pages[0].ExtractText();
+        Assert.StartsWith(expected, text, StringComparison.Ordinal);
+        Assert.Equal(2, doc.Pages[0].GetLetters().Count);
+        Assert.Equal(CidToUnicode.ForOrdering(ordering)!.Lookup(cid + 1), doc.Pages[0].GetLetters()[1].Value);
+    }
+
+    [Fact]
+    public void CjkCollectionSequencesAndSupplementaryCharacters()
+    {
+        using var japan = CidFont("Japan1", "Identity-H", "<1FFD>");
+        Assert.Equal("sec", japan.Pages[0].ExtractText());
+        using var cns = CidFont("CNS1", "Identity-H", "<3A32>");
+        Assert.Equal("\U00021903", cns.Pages[0].ExtractText());
+        using var selector = CidFont("Japan1", "Identity-H", "<00E6>");
+        Assert.Equal("0", selector.Pages[0].ExtractText());
+    }
+
+    [Fact]
+    public void CjkCollectionNeedsKnownCids()
+    {
+        using var jis = CidFont("Japan1", "H", "<24222424>");
+        Assert.Equal("あい", jis.Pages[0].ExtractText());
+        using var unknown = CidFont("Japan1", "Unknown-H", "<04B0>");
+        Assert.Equal(string.Empty, unknown.Pages[0].ExtractText());
+        using var other = CidFont("Identity", "Identity-H", "<04B0>");
+        Assert.Equal(string.Empty, other.Pages[0].ExtractText());
+        Assert.Null(CidToUnicode.ForOrdering("Japan2"));
+        Assert.Null(CidToUnicode.ForOrdering("Japan1")!.Lookup(0));
+        Assert.Null(CidToUnicode.ForOrdering("Japan1")!.Lookup(1 << 20));
+    }
+
+    [Fact]
+    public void CjkCollectionTablesDecode()
+    {
+        Assert.Equal(23060, CidToUnicode.ForOrdering("Japan1")!.Count);
+        Assert.Equal(30284, CidToUnicode.ForOrdering("GB1")!.Count);
+        Assert.Equal(19179, CidToUnicode.ForOrdering("CNS1")!.Count);
+        Assert.Equal(18352, CidToUnicode.ForOrdering("Korea1")!.Count);
+        Assert.Equal(22897, CidToUnicode.ForOrdering("KR")!.Count);
+        Assert.True(CidToUnicode.IsLoaded("KR"));
+        Assert.Equal(22897, CidToUnicode.Load("KR").Count);
+        Assert.Throws<InvalidDataException>(() => CidToUnicode.Decode([]));
+        Assert.Throws<InvalidDataException>(() => CidToUnicode.Decode([0]));
+        Assert.Throws<InvalidDataException>(() => CidToUnicode.Decode([2, 0, 1]));
+        Assert.Throws<InvalidDataException>(() => CidToUnicode.Decode([2, 5, 1, 0]));
+        Assert.Throws<InvalidDataException>(() => CidToUnicode.Decode([0xFF, 0xFF, 0xFF, 0xFF, 0xFF]));
+        Assert.Equal("AB", CidToUnicode.Decode([3, 1, 2, 130, 1]).Lookup(1) + CidToUnicode.Decode([3, 1, 2, 130, 1]).Lookup(2));
+    }
+
+    [Fact]
+    public void CffCustomEncodingFormat0()
+    {
+        var program = Cff(charset: [0, 0x01, 0x87, 0x01, 0x88, 0x00, 0x22], encoding: [0x00, 3, 65, 66, 67], glyphs: 4, "eacute", "germandbls");
+        Assert.Equal("éßA", Type1CText("(ABC)", program));
+        Assert.Equal("éxA", Type1CText("(ABC)", program, "/Encoding << /Differences [66 /x] >>"));
+        Assert.Equal("ABC", Type1CText("(ABC)", program, "/Encoding /WinAnsiEncoding"));
+    }
+
+    [Fact]
+    public void CffCustomEncodingFormat1WithSupplements()
+    {
+        var program = Cff(charset: [1, 0x01, 0x87, 1, 0x00, 0x22, 0], encoding: [0x81, 1, 65, 2, 1, 68, 0x01, 0x88], glyphs: 4, "eacute", "germandbls");
+        Assert.Equal("éßAß", Type1CText("(ABCD)", program));
+        var format2 = Cff(charset: [2, 0x01, 0x87, 0, 1], encoding: [0x00, 2, 65, 66], glyphs: 3, "eacute", "germandbls");
+        Assert.Equal("éß", Type1CText("(AB)", format2));
+    }
+
+    [Fact]
+    public void CffPredefinedAndDamagedPrograms()
+    {
+        var expert = Cff(charset: [0], encoding: null, glyphs: 2, encodingOffset: 1);
+        Assert.Same(Encodings.MacExpert, CffEncoding.Read(expert));
+        Assert.Null(CffEncoding.Read(Cff(charset: [0], encoding: null, glyphs: 2, encodingOffset: 0)));
+        Assert.Null(CffEncoding.Read(Cff(charset: [0], encoding: [0x00, 1, 65], glyphs: 2, charsetOffset: 1)));
+        Assert.Null(CffEncoding.Read(Cff(charset: [0], encoding: [0x02, 1, 65], glyphs: 2)));
+        Assert.Null(CffEncoding.Read(Cff(charset: [7], encoding: [0x00, 1, 65], glyphs: 2)));
+        Assert.Null(CffEncoding.Read(Cff(charset: [0], encoding: [0x00, 1, 65], glyphs: 2, ros: true)));
+        var valid = Cff(charset: [0, 0x01, 0x87], encoding: [0x00, 1, 65], glyphs: 2, "eacute");
+        Assert.Equal("eacute", CffEncoding.Read(valid)![65]);
+        for (var cut = 0; cut < valid.Length; cut++)
+        {
+            CffEncoding.Read(valid.AsSpan(0, cut));
+        }
+
+        Assert.Null(CffEncoding.Read([1, 0, 4, 1, 0, 0]));
+        Assert.Null(CffEncoding.Read([2, 0, 4, 1]));
+        Assert.Null(CffEncoding.Read("OTTO"u8.ToArray()));
+        Assert.Equal("éA", Type1CText("(AB)", Cff(charset: [0, 0x01, 0x87, 0x00, 0x22], encoding: [0x00, 2, 65, 66], glyphs: 3, "eacute"), subtype: "OpenType", otf: true));
+    }
+
+    private static PdfDocument CidFont(string ordering, string encoding, string hex) =>
+        Document($"BT /X 12 Tf 72 720 Td {hex} Tj ET",
+            $"<< /Type /Font /Subtype /Type0 /BaseFont /CJK /Encoding /{encoding} /DescendantFonts [31 0 R] >>",
+            (31, $"<< /Type /Font /Subtype /CIDFontType0 /BaseFont /CJK /CIDSystemInfo << /Registry (Adobe) /Ordering ({ordering}) /Supplement 0 >> >>"));
+
+    private static string Type1CText(string text, byte[] program, string encoding = "", string subtype = "Type1C", bool otf = false)
+    {
+        if (otf)
+        {
+            program = OpenType(program);
+        }
+
+        var pdf = TestPdf.WithPages($"BT /X 12 Tf 72 720 Td {text} Tj ET");
+        pdf.Add(2, "<< /Type /Pages /Kids [10 0 R] /Count 1 /Resources << /Font << /X 30 0 R >> >> >>");
+        pdf.Add(30, $"<< /Type /Font /Subtype /Type1 /BaseFont /ABCDEF+Custom /FontDescriptor 31 0 R {encoding} >>");
+        pdf.Add(31, "<< /Type /FontDescriptor /FontName /Custom /Flags 4 /FontFile3 32 0 R >>");
+        pdf.AddStream(32, $"/Subtype /{subtype}", program, deflate: true);
+        using var doc = PdfDocument.Open(pdf.Build());
+        return doc.Pages[0].ExtractText();
+    }
+
+    /// <summary>A minimal CFF font: one name, a Top DICT with charset, Encoding and CharStrings offsets, and the given strings.</summary>
+    private static byte[] Cff(byte[] charset, byte[]? encoding, int glyphs, params string[] strings) =>
+        Cff(charset, encoding, glyphs, -1, -1, false, strings);
+
+    private static byte[] Cff(byte[] charset, byte[]? encoding, int glyphs, int encodingOffset = -1, int charsetOffset = -1, bool ros = false, params string[] strings)
+    {
+        static byte[] Index(IReadOnlyList<byte[]> items)
+        {
+            if (items.Count == 0)
+            {
+                return [0, 0];
+            }
+
+            var bytes = new List<byte> { (byte)(items.Count >> 8), (byte)items.Count, 1 };
+            var offset = 1;
+            bytes.Add((byte)offset);
+            foreach (var item in items)
+            {
+                offset += item.Length;
+                bytes.Add((byte)offset);
+            }
+
+            foreach (var item in items)
+            {
+                bytes.AddRange(item);
+            }
+
+            return [.. bytes];
+        }
+
+        static byte[] Int(int v) => [29, (byte)(v >> 24), (byte)(v >> 16), (byte)(v >> 8), (byte)v];
+
+        var header = new byte[] { 1, 0, 4, 1 };
+        var name = Index([TestPdf.Ascii("Test")]);
+        var stringIndex = Index(strings.Select(TestPdf.Ascii).ToArray());
+        var globalSubrs = Index([]);
+        var charStrings = Index(Enumerable.Range(0, glyphs).Select(_ => new byte[] { 14 }).ToArray());
+        var dictLength = (ros ? 5 : 0) + 18 + 11;
+        var topLength = 2 + 1 + 2 + dictLength;
+        var start = header.Length + name.Length + topLength + stringIndex.Length + globalSubrs.Length;
+        var charsetAt = start;
+        var encodingAt = charsetAt + charset.Length;
+        var charStringsAt = encodingAt + (encoding?.Length ?? 0);
+        var dict = new List<byte>();
+        if (ros)
+        {
+            dict.AddRange([139, 139, 139, 12, 30]);
+        }
+
+        dict.AddRange([.. Int(charsetOffset >= 0 ? charsetOffset : charsetAt), 15]);
+        dict.AddRange([.. Int(encodingOffset >= 0 ? encodingOffset : encodingAt), 16]);
+        dict.AddRange([.. Int(charStringsAt), 17]);
+        dict.AddRange([247, 0, 18, 28, 0, 1, 30, 0x1F, 251, 0, 19]);
+        var top = Index([[.. dict]]);
+        return [.. header, .. name, .. top, .. stringIndex, .. globalSubrs, .. charset, .. encoding ?? [], .. charStrings];
+    }
+
+    private static byte[] OpenType(byte[] cff)
+    {
+        var head = new byte[12 + 16];
+        "OTTO"u8.CopyTo(head);
+        head[5] = 1;
+        "CFF "u8.CopyTo(head.AsSpan(12));
+        head[12 + 11] = (byte)head.Length;
+        head[12 + 14] = (byte)(cff.Length >> 8);
+        head[12 + 15] = (byte)cff.Length;
+        return [.. head, .. cff];
+    }
 }
