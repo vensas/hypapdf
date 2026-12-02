@@ -129,13 +129,13 @@ switch (args[0])
             if (pdf.IsTagged)
             {
                 sw.Restart();
-                long geometricChars = 0;
+                long structureChars = 0;
                 foreach (var page in pdf.Pages)
                 {
-                    geometricChars += page.ExtractText(new PdfTextOptions { Layout = PdfTextLayout.ReadingOrder, UseStructureTree = false }).Length;
+                    structureChars += page.ExtractText(new PdfTextOptions { Layout = PdfTextLayout.StructureOrder }).Length;
                 }
 
-                Console.WriteLine($"  reading order without the structure tree {sw.Elapsed.TotalMilliseconds:F1} ms ({geometricChars} chars)");
+                Console.WriteLine($"  structure order {sw.Elapsed.TotalMilliseconds:F1} ms ({structureChars} chars)");
             }
         }
 
@@ -247,7 +247,7 @@ switch (args[0])
                     page.ExtractText();
                     _ = page.GetLetters().Count;
                     _ = page.GetTextBlocks().Count;
-                    page.ExtractText(new PdfTextOptions { Layout = PdfTextLayout.ReadingOrder, IncludeArtifacts = false });
+                    page.ExtractText(new PdfTextOptions { Layout = PdfTextLayout.StructureOrder, IncludeArtifacts = false });
                     _ = pdf.FormFields.Count;
                     _ = pdf.Outlines.Count;
                     _ = page.GetLinks().Count;
@@ -462,7 +462,8 @@ switch (args[0])
 
 static PdfTextOptions TextOptions(string[] args) => new()
 {
-    Layout = args.Contains("--layout") ? PdfTextLayout.ReadingOrder : PdfTextLayout.ContentOrder,
-    UseStructureTree = !args.Contains("--geometric"),
+    Layout = args.Contains("--structure") ? PdfTextLayout.StructureOrder
+        : args.Contains("--layout") ? PdfTextLayout.ReadingOrder
+        : PdfTextLayout.ContentOrder,
     IncludeArtifacts = !args.Contains("--no-artifacts"),
 };

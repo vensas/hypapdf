@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>Fast, dependency-free PDF reading. Hypapdf opens PDFs, exposes their structure and metadata, decodes streams and
-  extracts text, words and reading order (following the structure tree of tagged PDFs), form fields, images, bookmarks, links and embedded files (such as ZUGFeRD and
+  extracts text, words and reading order (also following the structure tree of tagged PDFs), form fields, images, bookmarks, links and embedded files (such as ZUGFeRD and
   Factur-X invoice XML). It is safe for untrusted input, and thread-safe so pages can be read in parallel.</b>
 </p>
 

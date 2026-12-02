@@ -80,7 +80,7 @@ public sealed class PdfPage
     public string ExtractText(PdfTextOptions? options = null)
     {
         options ??= PdfTextOptions.Default;
-        if (options.Layout == PdfTextLayout.ReadingOrder)
+        if (options.Layout != PdfTextLayout.ContentOrder)
         {
             return string.Join("\n\n", GetTextBlocks(options).Select(b => b.Text));
         }
@@ -113,7 +113,7 @@ public sealed class PdfPage
     {
         options ??= PdfTextOptions.Default;
         using var data = ContentData();
-        var sink = new WordSink(options, options.UseStructureTree && _document.IsTagged);
+        var sink = new WordSink(options, options.Layout == PdfTextLayout.StructureOrder && _document.IsTagged);
         var interpreter = ContentInterpreter<WordSink>.Rent(_document);
         try
         {
@@ -133,18 +133,18 @@ public sealed class PdfPage
 
     /// <summary>
     /// The text of the page as blocks of lines in reading order: words are grouped into lines by baseline, lines are
-    /// split at column gaps and grouped into blocks, and the blocks are ordered column by column, top to bottom. On a
-    /// page of a tagged PDF, the blocks follow the structure tree instead: the text of each block-level structure
-    /// element (paragraph, heading, list item, table cell) in tree order. Text the tree does not refer to joins a tagged
-    /// line it sits on, or is placed before the first tagged block that starts lower on the page (see
-    /// <see cref="PdfTextOptions.UseStructureTree"/>).
+    /// split at column gaps and grouped into blocks, and the blocks are ordered column by column, top to bottom. With
+    /// <see cref="PdfTextLayout.StructureOrder"/>, the blocks of a page of a tagged PDF follow the structure tree
+    /// instead: the text of each block-level structure element (paragraph, heading, list item, table cell) in tree
+    /// order. Text the tree does not refer to joins a tagged line it sits on, or is placed before the first tagged block
+    /// that starts lower on the page.
     /// </summary>
     /// <exception cref="PdfFormatException">A content stream cannot be decoded.</exception>
     public IReadOnlyList<PdfTextBlock> GetTextBlocks(PdfTextOptions? options = null)
     {
         options ??= PdfTextOptions.Default;
         var words = GetWords(options);
-        if (options.UseStructureTree
+        if (options.Layout == PdfTextLayout.StructureOrder
             && _document.Structure?.ForPage(Dictionary) is { } items
             && StructureLayout.Build(words, items) is { } blocks)
         {

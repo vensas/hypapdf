@@ -14,7 +14,8 @@ tagged files with text (75 of 93)     0.9431   0.9415
 files whose output changed (25)       0.9034   0.8897
 
 # Every untagged file gives byte-identical reading-order output; content order is byte-identical for all files;
-# `--layout --geometric` (UseStructureTree = false) is byte-identical to the old reading order for all files.
+# `--layout` (ReadingOrder) is byte-identical to the old reading order for all files; "after" above is `--structure`
+# (StructureOrder), which was the default reading order of this branch when these figures were measured.
 # Change in shared bigrams per changed file (after minus before, then the reference's bigram count):
    -46     737 chrome-text-selection-markedContent   sidebar first, two columns no longer merged, table by rows
    -37    1895 prefilled_f1040                       form read in the author's order

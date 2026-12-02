@@ -108,7 +108,7 @@ public sealed class PdfDocument : IDisposable
 
     /// <summary>
     /// True if the document is a tagged PDF: its catalog has a structure tree (/StructTreeRoot), which
-    /// <see cref="PdfTextLayout.ReadingOrder"/> follows (see <see cref="PdfTextOptions.UseStructureTree"/>).
+    /// <see cref="PdfTextLayout.StructureOrder"/> follows.
     /// </summary>
     public bool IsTagged => Catalog.GetDictionary("StructTreeRoot") is not null;
 

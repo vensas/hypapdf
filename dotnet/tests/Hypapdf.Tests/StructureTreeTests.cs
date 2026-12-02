@@ -4,8 +4,8 @@ namespace Hypapdf.Tests;
 
 public class StructureTreeTests
 {
-    private static readonly PdfTextOptions ReadingOrder = new() { Layout = PdfTextLayout.ReadingOrder };
-    private static readonly PdfTextOptions Geometric = new() { Layout = PdfTextLayout.ReadingOrder, UseStructureTree = false };
+    private static readonly PdfTextOptions Structure = new() { Layout = PdfTextLayout.StructureOrder };
+    private static readonly PdfTextOptions Geometric = new() { Layout = PdfTextLayout.ReadingOrder };
 
     /// <summary>
     /// A one-page tagged document: catalog 1, pages 2, Helvetica 3, page 10 with content 11 and resources
@@ -59,13 +59,13 @@ public class StructureTreeTests
 
         Assert.True(doc.IsTagged);
         var page = doc.Pages[0];
-        Assert.Equal("Heading\n\nBody text", page.ExtractText(ReadingOrder));
-        Assert.Equal(["Heading", "Body text"], page.GetTextBlocks().Select(b => b.Text));
+        Assert.Equal("Heading\n\nBody text", page.ExtractText(Structure));
+        Assert.Equal(["Heading", "Body text"], page.GetTextBlocks(Structure).Select(b => b.Text));
         Assert.Equal("Body text\nHeading", page.ExtractText());
     }
 
     [Fact]
-    public void UseStructureTreeFalseKeepsTheGeometricOrder()
+    public void ReadingOrderIgnoresTheStructureTree()
     {
         var content = Text("1", 700, "Body text") + Text("0", 600, "Heading");
         using var doc = Tagged(content, "[21 0 R 22 0 R]", new()
@@ -75,7 +75,8 @@ public class StructureTreeTests
         });
 
         Assert.Equal("Body text\n\nHeading", doc.Pages[0].ExtractText(Geometric));
-        Assert.Equal("Heading\n\nBody text", doc.Pages[0].ExtractText(ReadingOrder));
+        Assert.Equal(["Body text", "Heading"], doc.Pages[0].GetTextBlocks().Select(b => b.Text));
+        Assert.Equal("Heading\n\nBody text", doc.Pages[0].ExtractText(Structure));
     }
 
     [Fact]
@@ -101,7 +102,7 @@ public class StructureTreeTests
             [31] = "stream:/Type /XObject /Subtype /Form /BBox [0 0 612 792] /StructParents 1 /Resources << /Font << /F1 3 0 R >> >>|/P << /MCID 0 >> BDC BT /F1 10 Tf 72 400 Td (fourth) Tj ET EMC",
         }, resources);
 
-        Assert.Equal("Hello\nWorld\n\nfourth\n\nthird\n\nsecond\n\nfirst", doc.Pages[0].ExtractText(ReadingOrder));
+        Assert.Equal("Hello\nWorld\n\nfourth\n\nthird\n\nsecond\n\nfirst", doc.Pages[0].ExtractText(Structure));
     }
 
     [Fact]
@@ -121,7 +122,7 @@ public class StructureTreeTests
             [26] = "<< /S /Reference /K 2 >>",
         });
 
-        Assert.Equal("1. first item . . . . . 7", doc.Pages[0].ExtractText(ReadingOrder));
+        Assert.Equal("1. first item . . . . . 7", doc.Pages[0].ExtractText(Structure));
     }
 
     [Fact]
@@ -140,7 +141,7 @@ public class StructureTreeTests
             [27] = "<< /S /TD /K 3 >>",
         });
 
-        Assert.Equal(["Day", "Temp", "Monday", "23"], doc.Pages[0].GetTextBlocks().Select(b => b.Text));
+        Assert.Equal(["Day", "Temp", "Monday", "23"], doc.Pages[0].GetTextBlocks(Structure).Select(b => b.Text));
         Assert.Equal(["Day\nMonday", "Temp\n23"], doc.Pages[0].GetTextBlocks(Geometric).Select(b => b.Text));
     }
 
@@ -154,12 +155,12 @@ public class StructureTreeTests
         var page = doc.Pages[0];
         var without = new PdfTextOptions { IncludeArtifacts = false };
 
-        Assert.Equal("Running header\n\nBody text\n\nPage 1", page.ExtractText(ReadingOrder));
+        Assert.Equal("Running header\n\nBody text\n\nPage 1", page.ExtractText(Structure));
         Assert.Equal("Running header\nBody text\nPage 1", page.ExtractText());
         Assert.Equal("Body text", page.ExtractText(without));
         Assert.Equal(["Body", "text"], page.GetWords(without).Select(w => w.Text));
+        Assert.Equal("Body text", page.ExtractText(new PdfTextOptions { Layout = PdfTextLayout.StructureOrder, IncludeArtifacts = false }));
         Assert.Equal("Body text", page.ExtractText(new PdfTextOptions { Layout = PdfTextLayout.ReadingOrder, IncludeArtifacts = false }));
-        Assert.Equal("Body text", page.ExtractText(new PdfTextOptions { Layout = PdfTextLayout.ReadingOrder, IncludeArtifacts = false, UseStructureTree = false }));
     }
 
     [Fact]
@@ -183,7 +184,7 @@ public class StructureTreeTests
         using var doc = Tagged(content, "[21 0 R 22 0 R]", tree, markInfo: "<< /Marked true /Suspects true >>");
 
         Assert.True(doc.IsTagged);
-        Assert.Equal("Body text\n\nHeading", doc.Pages[0].ExtractText(ReadingOrder));
+        Assert.Equal("Body text\n\nHeading", doc.Pages[0].ExtractText(Structure));
     }
 
     [Fact]
@@ -192,8 +193,8 @@ public class StructureTreeTests
         var content = Text("0", 600, "Tag") + "BT /F1 10 Tf 72 700 Td (A long line of untagged text) Tj ET";
         using var doc = Tagged(content, "21 0 R", new() { [21] = "<< /S /P /Pg 10 0 R /K 0 >>" }, secondPage: "BT /F1 10 Tf 72 700 Td (Not in the tree) Tj ET");
 
-        Assert.Equal("A long line of untagged text\n\nTag", doc.Pages[0].ExtractText(ReadingOrder));
-        Assert.Equal("Not in the tree", doc.Pages[1].ExtractText(ReadingOrder));
+        Assert.Equal("A long line of untagged text\n\nTag", doc.Pages[0].ExtractText(Structure));
+        Assert.Equal("Not in the tree", doc.Pages[1].ExtractText(Structure));
     }
 
     [Fact]
@@ -202,8 +203,8 @@ public class StructureTreeTests
         var content = "BT /F1 10 Tf 72 700 Td (left one) Tj 250 0 Td (right one) Tj ET /P << /MCID 0 >> BDC BT /F1 10 Tf 72 688 Td (left two) Tj ET EMC";
         using var doc = PdfDocument.Open(TestPdf.WithPages(content).Build());
         Assert.False(doc.IsTagged);
-        Assert.Equal("left one\nleft two\n\nright one", doc.Pages[0].ExtractText(ReadingOrder));
-        Assert.Equal(doc.Pages[0].ExtractText(ReadingOrder), doc.Pages[0].ExtractText(Geometric));
+        Assert.Equal("left one\nleft two\n\nright one", doc.Pages[0].ExtractText(Structure));
+        Assert.Equal(doc.Pages[0].ExtractText(Structure), doc.Pages[0].ExtractText(Geometric));
     }
 
     [Fact]
@@ -219,7 +220,7 @@ public class StructureTreeTests
             [30] = "stream:/Type /XObject /Subtype /Form /BBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >>|EMC EMC /Artifact BMC BT /F1 10 Tf 72 500 Td (inside) Tj ET",
         }, resources: "/XObject << /Fm1 30 0 R >>");
 
-        Assert.Equal("second\n\nafter\n\ninside", doc.Pages[0].ExtractText(ReadingOrder));
+        Assert.Equal("second\n\nafter\n\ninside", doc.Pages[0].ExtractText(Structure));
         Assert.Equal("after\nsecond", doc.Pages[0].ExtractText(new PdfTextOptions { IncludeArtifacts = false }));
     }
 
@@ -255,7 +256,7 @@ public class StructureTreeTests
             [23] = "<< /S /P /K [22 0 R 1] >>",
         });
 
-        Assert.Equal("zero\n\none", doc.Pages[0].ExtractText(ReadingOrder));
+        Assert.Equal("zero\n\none", doc.Pages[0].ExtractText(Structure));
     }
 
     [Fact]
@@ -272,7 +273,7 @@ public class StructureTreeTests
         var content = Text("1", 700, "shallow") + Text("0", 600, "deepest");
         using var doc = Tagged(content, "21 0 R", objects);
 
-        Assert.Equal("shallow\n\ndeepest", doc.Pages[0].ExtractText(ReadingOrder));
+        Assert.Equal("shallow\n\ndeepest", doc.Pages[0].ExtractText(Structure));
     }
 
     [Fact]
@@ -289,7 +290,7 @@ public class StructureTreeTests
         using var doc = Tagged(content, "21 0 R", new() { [21] = $"<< /S /P /Pg 10 0 R /K {kids} >>", [22] = "<< /S /P /Pg 10 0 R /K 0 >>" });
 
         Assert.Equal("zero\n\none", doc.Pages[0].ExtractText(Geometric));
-        Assert.Equal(["zero", "one"], doc.Pages[0].GetTextBlocks().Select(b => b.Text));
+        Assert.Equal(["zero", "one"], doc.Pages[0].GetTextBlocks(Structure).Select(b => b.Text));
     }
 
     [Fact]
@@ -304,7 +305,7 @@ public class StructureTreeTests
             [24] = "<< /S /P /K [1 [0]] >>",
         }, rootExtra: "/RoleMap << /A /B /B /A >>");
 
-        Assert.Equal("zero\n\ntwo\n\none", doc.Pages[0].ExtractText(ReadingOrder));
+        Assert.Equal("zero\n\ntwo\n\none", doc.Pages[0].ExtractText(Structure));
     }
 
     [Fact]
@@ -317,7 +318,7 @@ public class StructureTreeTests
             [22] = "<< /S /Para /K 1 >>",
         }, rootExtra: "/RoleMap << /Para /P >>");
 
-        Assert.Equal(["Hello", "World"], doc.Pages[0].GetTextBlocks().Select(b => b.Text));
+        Assert.Equal(["Hello", "World"], doc.Pages[0].GetTextBlocks(Structure).Select(b => b.Text));
     }
 
     [Fact]
@@ -328,6 +329,6 @@ public class StructureTreeTests
         using var doc = PdfDocument.Open(pdf.Build());
 
         Assert.False(doc.IsTagged);
-        Assert.Equal("Text", doc.Pages[0].ExtractText(ReadingOrder));
+        Assert.Equal("Text", doc.Pages[0].ExtractText(Structure));
     }
 }
