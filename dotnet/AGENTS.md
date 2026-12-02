@@ -7,7 +7,7 @@ Solution: `src/Hypapdf`, `tests/Hypapdf.Tests`, `tools/Hypapdf.Cli`, `benchmarks
 | --- | --- |
 | `src/Hypapdf` | `Internal/` (lexer, object parser, object store, cross-reference reading and repair), `Objects/` (public object model), `Filters/`, `Security/`, `Fonts/`, `Text/` (content interpreter, text sinks, layout), `Forms/`, `Images/`, `Navigation/`, `Attachments/` (embedded files) |
 | `tests/Hypapdf.Tests` | xUnit tests; `TestPdf` builds files with a chosen structure (xref streams, object streams, updates, damage); fixtures come from `../testdata` |
-| `tools/Hypapdf.Cli` | Developer CLI: `text [--layout]`, `info`, `fonts`, `letters`, `content`, `object`, `xobjects`, `fields`, `images`, `outline`, `attachments [--extract <dir>]`, `time`, `interp`, `corpus`, `fuzz` |
+| `tools/Hypapdf.Cli` | Developer CLI: `text [--layout]`, `info`, `fonts`, `letters`, `content`, `object`, `xobjects`, `fields`, `images`, `outline`, `attachments [--extract <dir>]`, `font`, `ttf`, `time`, `interp`, `corpus`, `fuzz`; documented in `README.md` |
 | `benchmarks/` | One project per library (`hypapdf`, `pdfpig`, `pdfiumcore`, `docnet`, `itext`, `mupdf`, `pdfsharp`) plus the shared `workload`; `run.sh`, `fetch-corpus.sh`, `Containerfile` (Linux, needed for MuPDF) |
 
 ## Build, Test and Lint
@@ -21,7 +21,8 @@ dotnet test -c Release
 dotnet run --project tools/Hypapdf.Cli -c Release -- fuzz ../testdata 2000 1
 ```
 
-Line coverage must stay at or above 80% (`dotnet test --collect:"XPlat Code Coverage"`).
+Line coverage must stay at or above 80% (`dotnet test --collect:"XPlat Code Coverage"`). `ReadmeTests` checks that
+`README.md` names every public type and member; document new API there (see the root `AGENTS.md`).
 
 ## Design Rules
 

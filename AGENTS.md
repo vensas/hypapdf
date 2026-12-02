@@ -1,7 +1,8 @@
 # AGENTS.md — Hypapdf
 
 **What it is:** a fast, dependency-free PDF reader: document structure, metadata, streams, text and reading order,
-form fields, images, bookmarks and links, safe for untrusted input. A sibling of
+form fields, images, bookmarks and links, embedded files and e-invoices (ZUGFeRD, Factur-X, XRechnung), safe for
+untrusted input. A sibling of
 [Hypaxel](https://github.com/vensas/hypaxel), built on the same principles.
 **Licence:** Apache License 2.0, copyright vensas GmbH.
 
@@ -48,6 +49,17 @@ figures and limitations. `CHANGELOG.md` records what each version added.
 
 - Everything is Apache 2.0. Data derived from third parties (Adobe Glyph List, pdf.js tables) is listed in `NOTICE`.
 - Check the licence of every new dependency, including test and benchmark dependencies.
+
+## Documentation Rules
+
+- Documentation ships with the change that needs it, in the same pull request, never afterwards.
+- A new or changed feature updates the root `README.md` (summary, implementation status, quick look when it is a main
+  feature), the implementation's `README.md` (When to use it, Quick look, Features, API, Limitations), and
+  `CHANGELOG.md`; a new public type or member is added to the API section, which lists every public member. A new
+  fixture goes into `testdata/README.md`, a new CLI command into the implementation's `README.md` and `AGENTS.md`, a
+  new directory into the layout tables, a new package description or tag into `Directory.Build.props` or the project
+  file.
+- `ReadmeTests` fails when a public type or member is missing from the implementation's `README.md`.
 
 ## Versioning and Releases
 
