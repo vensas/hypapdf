@@ -3,12 +3,14 @@
 Pushing a tag `vX.Y.Z` (or `vX.Y.Z-beta1`, `vX.Y.Z-RC1`) starts the
 [`Release`](../.github/workflows/release.yml) workflow. It checks that `dotnet/Directory.Build.props`
 declares the tag's version, builds and tests the tagged commit on .NET 8 to 11, packs `Hypapdf`
-with its symbol package, installs the package into a fresh console project as a smoke test, and then
-pushes both to nuget.org.
+with its symbol package, installs the package into a fresh console project as a smoke test, pushes
+both to nuget.org, and then creates the GitHub release for the tag, with the version's `CHANGELOG.md`
+section as notes and the packages attached (marked as a pre-release for `-beta` and `-RC` tags).
 
 | Registry | Package | How |
 | --- | --- | --- |
 | nuget.org | `Hypapdf` (with symbols) | Trusted Publishing, no stored API key |
+| GitHub Releases | release for the tag, notes from `CHANGELOG.md`, packages attached | the workflow's `GITHUB_TOKEN` |
 
 ## Dry run
 
@@ -43,7 +45,9 @@ A pre-release tag (`v0.2.0-beta1`) needs no change to `Directory.Build.props`: i
 the suffix from the tag becomes the package version `0.2.0-beta1`.
 
 A failed release is repaired by running *Actions → Release → Run workflow* with the tag. nuget.org
-keeps versions it already has (`--skip-duplicate`). Published versions are never replaced; fix a
+keeps versions it already has (`--skip-duplicate`), and an existing GitHub release is left alone.
+The release notes come from the `## X.Y.Z` section of `CHANGELOG.md` at the tagged commit; the job
+fails if that section is missing. Published versions are never replaced; fix a
 broken release with a new version.
 
 ## One-time setup

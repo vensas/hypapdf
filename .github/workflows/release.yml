@@ -1,10 +1,11 @@
 name: Release
 
-# Publishes a release tag (vX.Y.Z, or vX.Y.Z-beta1) to nuget.org. Tag pushes need a workflow without
+# Publishes a release tag (vX.Y.Z, or vX.Y.Z-beta1) to nuget.org and creates its GitHub release. Tag pushes need a workflow without
 # path filters: a tag on a commit that is already on main changes no files, so a path-filtered
 # workflow never starts. A manual run publishes an existing tag again (nuget.org keeps versions it
-# already has), or with dry_run builds, tests and packs without publishing. The publishing job runs
-# in the release environment; building and testing run outside it. See docs/releasing.md.
+# already has, and an existing GitHub release is left alone), or with dry_run builds, tests and
+# packs without publishing. The publishing jobs run in the release environment; building and
+# testing run outside it. See docs/releasing.md.
 on:
   push:
     tags: ["v*"]
@@ -37,6 +38,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      prefix: ${{ steps.version.outputs.prefix }}
       suffix: ${{ steps.version.outputs.suffix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -129,3 +131,43 @@ jobs:
         run: |
           dotnet nuget push "packages/*.nupkg" --api-key "$NUGET_API_KEY" \
             --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+  github-release:
+    needs: [version, nuget]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      PREFIX: ${{ needs.version.outputs.prefix }}
+      SUFFIX: ${{ needs.version.outputs.suffix }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # The scripts come from the workflow's commit, the changelog from the tag, so an older tag can be
+      # released again with the current workflow.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nuget-packages
+          path: packages
+      - name: Create the release
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "The release $TAG exists already; leaving it alone."
+            exit 0
+          fi
+          git show "refs/tags/$TAG:CHANGELOG.md" > "$RUNNER_TEMP/CHANGELOG.md"
+          {
+            scripts/release-notes.sh "$PREFIX" "$RUNNER_TEMP/CHANGELOG.md"
+            echo
+            echo "Install: \`dotnet add package Hypapdf --version $VERSION\` ([nuget.org](https://www.nuget.org/packages/Hypapdf/$VERSION))"
+          } > notes.md
+          prerelease=()
+          [ -n "$SUFFIX" ] && prerelease=(--prerelease)
+          gh release create "$TAG" packages/*.*nupkg --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Hypapdf $VERSION" --notes-file notes.md "${prerelease[@]}"
