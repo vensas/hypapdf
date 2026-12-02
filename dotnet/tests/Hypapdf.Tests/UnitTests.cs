@@ -160,4 +160,23 @@ public class UnitTests
         Assert.Throws<ArgumentOutOfRangeException>(() => PdfDocument.Open(bytes, new PdfReadOptions { MaxObjects = 0 }));
         Assert.Throws<ArgumentOutOfRangeException>(() => PdfDocument.Open(bytes, new PdfReadOptions { MaxFormDepth = -1 }));
     }
+
+    [Fact]
+    public void XrefEntriesPackTypeOffsetAndStreamNumber()
+    {
+        var inFile = XrefEntry.InFile(123456789);
+        Assert.Equal(XrefType.InFile, inFile.Type);
+        Assert.Equal(123456789, inFile.Offset);
+
+        var inStream = XrefEntry.InStream(int.MaxValue - 1, 4242);
+        Assert.Equal(XrefType.InStream, inStream.Type);
+        Assert.Equal(int.MaxValue - 1, inStream.StreamNumber);
+        Assert.Equal(4242, inStream.Offset);
+
+        Assert.Equal(XrefType.Free, XrefEntry.Free.Type);
+        Assert.Equal(XrefType.Unset, default(XrefEntry).Type);
+        Assert.Equal(int.MaxValue, XrefEntry.InFile(long.MaxValue).Offset);
+        Assert.Equal(0, XrefEntry.InFile(-5).Offset);
+        Assert.Equal(sizeof(long), System.Runtime.CompilerServices.Unsafe.SizeOf<XrefEntry>());
+    }
 }

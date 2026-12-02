@@ -202,4 +202,82 @@ public class StructureTests
         Assert.IsType<PdfDictionary>(doc.Resolve(raw));
         Assert.Same(PdfInteger.Get(5), doc.Resolve(PdfInteger.Get(5)));
     }
+
+    [Fact]
+    public void ReadsTableRowsThatAreNotInTheStandardForm()
+    {
+        var bytes = TestPdf.WithPages("BT /F1 12 Tf 72 720 Td (Loose rows) Tj ET").Build();
+        var text = Encoding.Latin1.GetString(bytes);
+        var loose = System.Text.RegularExpressions.Regex.Replace(text, @"(?m)^(\d{10}) (\d{5}) ([nf]) $",
+            m => $"{long.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)}  {int.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture)} {m.Groups[3].Value}");
+        Assert.NotEqual(text, loose);
+        loose = FixStartXref(loose);
+        using var pdf = PdfDocument.Open(Encoding.Latin1.GetBytes(loose));
+        Assert.False(pdf.WasRepaired);
+        Assert.Equal("Loose rows", pdf.Pages[0].ExtractText());
+    }
+
+    [Fact]
+    public void HybridFilePrefersTheCrossReferenceStreamOverFreeTableRows()
+    {
+        var stream = TestPdf.WithPages("BT /F1 12 Tf 72 720 Td (Hybrid) Tj ET").Compress(1, 2, 3).BuildWithXrefStream();
+        var text = Encoding.Latin1.GetString(stream);
+        var startxref = text.LastIndexOf("startxref", StringComparison.Ordinal);
+        var xrefStream = long.Parse(text[(startxref + 9)..].Trim().Split('\n')[0], System.Globalization.CultureInfo.InvariantCulture);
+        var body = text[..startxref];
+        var table = body.Length;
+        var hybrid = body +
+            "xref\n0 4\n0000000000 65535 f \n0000000000 00000 f \n0000000000 00000 f \n0000000000 00000 f \n" +
+            $"trailer\n<< /Size 4 /Root 1 0 R /XRefStm {xrefStream} >>\nstartxref\n{table}\n%%EOF\n";
+        using var pdf = PdfDocument.Open(Encoding.Latin1.GetBytes(hybrid));
+        Assert.False(pdf.WasRepaired);
+        Assert.Equal("Hybrid", pdf.ExtractText());
+    }
+
+    [Fact]
+    public void ForgedSizeDoesNotAllocateBeyondTheFileLength()
+    {
+        var bytes = TestPdf.WithPages("BT /F1 12 Tf 72 720 Td (Small) Tj ET").Build();
+        var text = Encoding.Latin1.GetString(bytes);
+        var forged = Encoding.Latin1.GetBytes(System.Text.RegularExpressions.Regex.Replace(text, @"/Size \d+", "/Size 16000000"));
+        using (PdfDocument.Open(forged))
+        {
+        }
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        using var pdf = PdfDocument.Open(forged);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal("Small", pdf.Pages[0].ExtractText());
+        Assert.True(allocated < 256 * 1024, $"opening allocated {allocated} bytes");
+    }
+
+    [Fact]
+    public void LargeTableIsReadWithCompactEntries()
+    {
+        var pdf = TestPdf.WithPages("BT /F1 12 Tf 72 720 Td (Many objects) Tj ET");
+        for (var n = 100; n < 20100; n++)
+        {
+            pdf.Add(n, "<< /K 1 >>");
+        }
+
+        var bytes = pdf.Build();
+        using (PdfDocument.Open(bytes))
+        {
+        }
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        using var doc = PdfDocument.Open(bytes);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal("Many objects", doc.Pages[0].ExtractText());
+        Assert.IsType<PdfDictionary>(doc.GetObject(20099));
+        Assert.True(allocated < 20100 * 24, $"opening allocated {allocated} bytes for 20100 objects");
+    }
+
+    private static string FixStartXref(string text)
+    {
+        var xref = text.LastIndexOf("\nxref\n", StringComparison.Ordinal) + 1;
+        var at = text.LastIndexOf("startxref\n", StringComparison.Ordinal) + 10;
+        var end = text.IndexOf('\n', at);
+        return text[..at] + xref.ToString(System.Globalization.CultureInfo.InvariantCulture) + text[end..];
+    }
 }

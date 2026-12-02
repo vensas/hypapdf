@@ -234,6 +234,9 @@ internal static class Lzw
 
 internal static class Predictor
 {
+    /// <summary>True if the parameters name a TIFF or PNG predictor, whose output is always a new array.</summary>
+    public static bool IsActive(PdfDictionary parms) => parms.GetInteger(PdfName.Predictor, 1) > 1;
+
     public static ReadOnlyMemory<byte> Apply(ReadOnlyMemory<byte> data, PdfDictionary parms, int max)
     {
         var predictor = parms.GetInteger(PdfName.Predictor, 1);
