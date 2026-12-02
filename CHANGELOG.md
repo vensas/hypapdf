@@ -2,6 +2,17 @@
 
 All notable changes to Hypapdf are recorded here.
 
+## 0.4.0 (unreleased)
+
+### Added
+
+- Files attached to pages: `PdfPage.GetFileAttachments()` reads file attachment annotations (`/Subtype
+  /FileAttachment`) as `PdfFileAttachment` with the page number, the annotation rectangle (`Bounds`), its text
+  (`Contents`) and the attached file as `PdfEmbeddedFile`, so file name, MIME type, metadata and `GetData()` work as for
+  document-level embedded files. Annotations that only refer to an external file are skipped. Over the pdf.js test
+  suite, Hypapdf now finds every embedded file that Poppler's `pdfdetach` lists.
+- `hypapdf-cli attachments` also lists and extracts the files attached to pages, with `page <n>` in the last column.
+
 ## 0.3.1 (2026-12-02)
 
 ### Changed
