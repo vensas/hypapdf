@@ -69,7 +69,8 @@ internal sealed partial class PdfFont
             LoadGlyphUnicode(descendant, store, out _glyphUnicode, out _cidToGid);
             if (_codeKind == CodeKind.CMap || IsIdentity(encodingName))
             {
-                _collection = descendant.GetDictionary(PdfName.CIDSystemInfo)?.GetText("Ordering");
+                var ordering = descendant.GetDictionary(PdfName.CIDSystemInfo)?.GetText("Ordering");
+                _collection = CidToUnicode.IsCollection(ordering) ? ordering : null;
             }
         }
 

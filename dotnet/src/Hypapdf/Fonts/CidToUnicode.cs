@@ -46,8 +46,15 @@ internal sealed class CidToUnicode
         return table;
     }
 
+    /// <summary>Whether an ordering is one of the collections with a table.</summary>
+    public static bool IsCollection(string? ordering) => Array.IndexOf(Orderings, ordering) >= 0;
+
     /// <summary>Whether the table of an ordering has been decoded (for tests).</summary>
-    internal static bool IsLoaded(string ordering) => Volatile.Read(ref Loaded[Array.IndexOf(Orderings, ordering)]) is not null;
+    internal static bool IsLoaded(string ordering)
+    {
+        var index = Array.IndexOf(Orderings, ordering);
+        return index >= 0 && Volatile.Read(ref Loaded[index]) is not null;
+    }
 
     public int Count => _codePoints.Length;
 

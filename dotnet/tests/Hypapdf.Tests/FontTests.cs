@@ -209,6 +209,8 @@ public class FontTests
         Assert.Equal(18352, CidToUnicode.ForOrdering("Korea1")!.Count);
         Assert.Equal(22897, CidToUnicode.ForOrdering("KR")!.Count);
         Assert.True(CidToUnicode.IsLoaded("KR"));
+        Assert.False(CidToUnicode.IsLoaded("Identity"));
+        Assert.False(CidToUnicode.IsCollection("Identity"));
         Assert.Equal(22897, CidToUnicode.Load("KR").Count);
         Assert.Throws<InvalidDataException>(() => CidToUnicode.Decode([]));
         Assert.Throws<InvalidDataException>(() => CidToUnicode.Decode([0]));
