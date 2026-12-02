@@ -32,6 +32,7 @@ public sealed class PdfDocument : IDisposable
     private readonly Lazy<Navigation.NavigationReader> _navigation;
     private readonly Lazy<IReadOnlyList<PdfOutlineItem>> _outlines;
     private readonly Lazy<IReadOnlyList<PdfEmbeddedFile>> _embeddedFiles;
+    private readonly Lazy<PdfElectronicInvoice?> _invoice;
     private readonly FontCache _fonts;
 
     private PdfDocument(ReadOnlyMemory<byte> data, PdfReadOptions? options)
@@ -73,6 +74,7 @@ public sealed class PdfDocument : IDisposable
         _navigation = new Lazy<Navigation.NavigationReader>(() => new Navigation.NavigationReader(this), LazyThreadSafetyMode.ExecutionAndPublication);
         _outlines = new Lazy<IReadOnlyList<PdfOutlineItem>>(() => _navigation.Value.ReadOutlines(), LazyThreadSafetyMode.ExecutionAndPublication);
         _embeddedFiles = new Lazy<IReadOnlyList<PdfEmbeddedFile>>(() => Attachments.EmbeddedFileReader.Read(this), LazyThreadSafetyMode.ExecutionAndPublication);
+        _invoice = new Lazy<PdfElectronicInvoice?>(() => Attachments.InvoiceReader.Read(this), LazyThreadSafetyMode.ExecutionAndPublication);
         _formFields = new Lazy<IReadOnlyList<PdfFormField>>(() => Forms.FormReader.Read(this), LazyThreadSafetyMode.ExecutionAndPublication);
         _info = new Lazy<PdfDocumentInfo>(() => new PdfDocumentInfo(_store.Trailer.GetDictionary(PdfName.Info)), LazyThreadSafetyMode.ExecutionAndPublication);
     }
@@ -181,6 +183,20 @@ public sealed class PdfDocument : IDisposable
             return null;
         }
     }
+
+    /// <summary>
+    /// The structured invoice of a hybrid PDF invoice (ZUGFeRD, Factur-X, XRechnung): the standard, profile and file
+    /// name the XMP metadata declares (<c>fx:DocumentFileName</c> and its siblings) and the embedded file with the
+    /// invoice XML. Without a declaration, the first embedded file with a usual invoice name (factur-x.xml,
+    /// zugferd-invoice.xml, ZUGFeRD-invoice.xml, xrechnung.xml) is used. Null if the document has neither. Damaged
+    /// metadata is treated as missing.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// var xml = pdf.ElectronicInvoice?.File?.GetData();
+    /// </code>
+    /// </example>
+    public PdfElectronicInvoice? ElectronicInvoice => _invoice.Value;
 
     internal Navigation.NavigationReader Navigation => _navigation.Value;
 

@@ -12,7 +12,7 @@ did not write:
 | `acroform.pdf` | ReportLab, then pypdf | Text, multiline, check box, radio, combo box, multi-select list and read-only fields on two pages, filled in by pypdf |
 | `images.pdf` | ReportLab and Pillow | An RGB, a gray and a JPEG image XObject and an inline gray image |
 | `navigation.pdf` | ReportLab | Three pages with nested bookmarks (XYZ and FitH), an internal link and a URL link |
-| `attachments.pdf` | ReportLab, then pypdf | An invoice page with a Factur-X/ZUGFeRD XML attachment (MIME type, description, dates, `/AFRelationship /Alternative`, listed in the catalog's `/AF`) and a plain text attachment with a non-ASCII name |
+| `attachments.pdf` | ReportLab, then pypdf | An invoice page with a Factur-X/ZUGFeRD XML attachment (MIME type, description, dates, `/AFRelationship /Alternative`, listed in the catalog's `/AF`), the Factur-X XMP declaration (`fx:DocumentFileName`, `fx:ConformanceLevel` EN 16931, with the PDF/A extension schema) and a plain text attachment with a non-ASCII name |
 | `encrypted-attachments.pdf` | pypdf | `attachments.pdf` encrypted with AES-128 and an explicit `/EFF` crypt filter; the owner password is `owner-secret` |
 | `truetype.pdf` | ReportLab | An embedded DejaVu Sans subset (German, Greek and Cyrillic text) |
 | `compressed.pdf` | pypdf | `basic.pdf` rewritten by pypdf |
