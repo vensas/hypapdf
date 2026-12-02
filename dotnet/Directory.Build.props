@@ -11,7 +11,7 @@
     <Copyright>Copyright 2026 vensas GmbH</Copyright>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/vensas/hypapdf</RepositoryUrl>
-    <PackageProjectUrl>https://github.com/vensas/hypapdf</PackageProjectUrl>
+    <PackageProjectUrl>https://hypapdf.libs.vensas.de</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon>icon.png</PackageIcon>
     <IncludeSymbols>true</IncludeSymbols>

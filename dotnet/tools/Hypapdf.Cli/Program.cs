@@ -3,7 +3,7 @@ using Hypapdf;
 
 if (args.Length < 2)
 {
-    Console.Error.WriteLine("usage: hypapdf text <file.pdf> | info <file.pdf> | corpus <dir> [--out <dir>]");
+    Console.Error.WriteLine("usage: hypapdf-cli <command> <file.pdf|dir> [args]; commands: text, info, fonts, font, ttf, letters, content, xobjects, object, fields, images, outline, attachments, time, interp, corpus, fuzz (see README.md)");
     return 2;
 }
 

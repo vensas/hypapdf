@@ -107,7 +107,7 @@ password). In ASP.NET Core, read an upload with `await PdfDocument.OpenAsync(req
 | Filters | FlateDecode (tolerates missing headers, bad checksums and truncation), LZWDecode, ASCII85Decode, ASCIIHexDecode, RunLengthDecode, PNG and TIFF predictors; image filters (DCT, JPX, JBIG2, CCITT) are left encoded |
 | Encryption | Standard security handler: RC4 40–128 bit, AES-128, AES-256 (revisions 2–6), crypt filters, user and owner passwords, permissions |
 | Pages | Page tree with inherited resources, media box, crop box and rotation; decoded content streams |
-| Metadata | Document information (title, author, subject, keywords, creator, producer, dates), XMP, version |
+| Metadata | Document information (title, author, subject, keywords, creator, producer, dates), XMP, header and catalog version, declared page count |
 | Layout | Words, lines and blocks with bounding boxes, font and rotation; reading order across columns (recursive XY cut on blocks), text in other directions laid out in its own frame |
 | Text | Content order with spaces and line breaks from glyph positions; simple fonts (standard encodings, Differences, Adobe Glyph List, built-in Type 1 encodings, Type 3), composite fonts (ToUnicode, embedded and predefined CMaps including Shift JIS, EUC, GBK, Big Five and UHC, embedded TrueType cmap and post tables), vertical writing, Form XObjects, annotation appearances such as filled-in form fields, fake-bold duplicates removed, Latin ligatures expanded |
 | Images | Image XObjects (also inside Form XObjects and annotation appearances) and inline images, with the rectangle each covers on the page, size, colour space, bits per component and format; JPEG and JPEG 2000 data as stored; raw images in gray, RGB, CMYK, indexed and ICC-based spaces and image masks converted to PNG |
@@ -118,33 +118,134 @@ password). In ASP.NET Core, read an upload with `await PdfDocument.OpenAsync(req
 
 ## API
 
+Everything is in the `Hypapdf` namespace. Every public type and member is listed here; the XML documentation in the
+package has the details.
+
+### Opening a document
+
 | Member | Description |
 | --- | --- |
-| `PdfDocument.OpenAsync(path \| Stream, PdfReadOptions?, CancellationToken)`, `Open(byte[] \| ReadOnlyMemory<byte> \| Stream, PdfReadOptions?)` | Opens a document; files are read asynchronously, data already in memory synchronously. Only the cross-reference data is read; everything else is parsed on first use. |
-| `PageCount`, `Pages`, `Info`, `Version`, `IsEncrypted`, `Permissions`, `WasRepaired`, `XmpMetadata` | Document properties. |
-| `DeclaredPageCount` | The page count the file declares (`/Count`), without walking the page tree; null if missing or implausible. A damaged file can declare a wrong count, so `PageCount` (which walks the tree) is the one that always matches `Pages`. |
-| `ExtractText(PdfTextOptions?)` | Text of all pages, separated by `\f`. |
-| `Outlines` | The bookmark tree (`PdfOutlineItem`: `Title`, `PageNumber`, `Uri`, `Destination`, `Children`, `IsOpen`). |
-| `FormFields` | The terminal fields of the interactive form (`PdfFormField`: `FullName`, `Type`, `Value`, `Values`, `IsChecked`, `Options`, `Widgets`, `PageNumber`, flags). |
-| `EmbeddedFiles`, `GetEmbeddedFile(string)` | The embedded files (`PdfEmbeddedFile`: `Name`, `FileName`, `Description`, `MimeType`, `Relationship`, `IsAssociatedWithDocument`, `Size`, `CreationDate`, `ModificationDate`, `Checksum`, `GetData()`); lookup by name or file name, exact first, then ignoring case. `FileName` has no directory part. |
-| `ElectronicInvoice` | The invoice of a hybrid PDF invoice (`PdfElectronicInvoice`: `Standard`, `ConformanceLevel`, `Version`, `DocumentType`, `DocumentFileName`, `IsDeclaredInMetadata`, `File`), from the XMP declaration (`fx:DocumentFileName` and its ZUGFeRD 1.0 and 2.0 equivalents) or, without one, the usual file names; null if there is none. |
-| `Catalog`, `Trailer`, `GetObject(int)`, `Resolve(PdfObject)` | The object model. |
-| `PdfPage.ExtractText(PdfTextOptions?)`, `GetLetters()` | Text of one page, or every glyph with its position, size and font. |
-| `PdfPage.GetImages(bool includeAnnotations = true)` | The images drawn on the page (`PdfImage`: `Width`, `Height`, `ColorSpace`, `Format`, `Bounds`, `GetEncodedData()`, `ToPng()`). |
-| `PdfPage.GetLinks()` | The link annotations (`PdfLink`: `Bounds`, `PageNumber`, `Uri`, `RemoteFile`, `Destination`). |
-| `PdfPage.GetWords(PdfTextOptions?)`, `GetTextBlocks(PdfTextOptions?)` | Words with bounding boxes in content order; blocks of lines of words in reading order. |
-| `PdfPage.MediaBox`, `CropBox`, `Rotation`, `Width`, `Height`, `Resources`, `Dictionary`, `GetContentData()` | Page properties. |
-| `PdfStream.GetData()`, `GetRawData()` | Decoded and raw stream bytes. |
+| `PdfDocument.OpenAsync(string path \| Stream, PdfReadOptions?, CancellationToken)` | Reads a file or stream into memory asynchronously and opens it. A stream is not closed. |
+| `PdfDocument.Open(byte[] \| ReadOnlyMemory<byte> \| Stream, PdfReadOptions?)` | Opens data already in memory (used in place, not copied) or reads a stream synchronously. Only the cross-reference data is read; everything else is parsed on first use. |
+| `Dispose()` | Present for `using`; the document holds no unmanaged resources. |
 
-`PdfTextOptions`: `Layout` (`ContentOrder`, the fastest, or `ReadingOrder`), `MaxDegreeOfParallelism` (1; 0 = all processors), `IncludeAnnotations` (true), `WordGapRatio`
-(0.15 of the font size), `LineGapRatio` (0.5), `RemoveDuplicateGlyphs` (true).
+`PdfReadOptions`: `Password` (user or owner password; null tries the empty one), `MaxDecodedStreamBytes` (256 MiB
+per stream), `MaxObjects` (16 million), `MaxFormDepth` (32 levels of nested Form XObjects).
 
-`PdfReadOptions`: `Password`, `MaxDecodedStreamBytes` (256 MiB), `MaxObjects` (16 million), `MaxFormDepth` (32).
+### Document
 
-Errors: `PdfFormatException` when the input is not a PDF or is damaged beyond repair (or a stream exceeds the
-decoding limit), `PdfEncryptedException` when a password is needed or wrong, or the document uses a public-key
-security handler. Malformed input is meant to surface only as these exceptions, never as a crash or a hang; mutation
-fuzzing over the pdf.js test suite (50,000 damaged files so far) checks this.
+| Member | Description |
+| --- | --- |
+| `PageCount`, `Pages` | The pages in order (`PdfPage`), found by walking the page tree. |
+| `DeclaredPageCount` | The page count the file declares (`/Count`), without walking the page tree; null if missing or implausible. A damaged file can declare a wrong count, so `PageCount` is the one that always matches `Pages`. |
+| `Version`, `HeaderVersion` | The PDF version (the catalog's `/Version` if newer than the header), and the header's version. |
+| `Info` | The document information dictionary (`PdfDocumentInfo`: `Title`, `Author`, `Subject`, `Keywords`, `Creator`, `Producer`, `CreationDate`, `ModificationDate`, `Dictionary`); `PdfDocumentInfo.ParseDate(string)` parses PDF date strings. |
+| `XmpMetadata` | The raw XMP metadata stream of the catalog, or null. |
+| `IsEncrypted`, `Permissions` | Whether the document is encrypted, and its user access permissions (`/P`; -1 when not encrypted). |
+| `WasRepaired` | True if damaged cross-reference data was rebuilt by scanning the file. |
+| `ExtractText(PdfTextOptions?)` | The text of all pages, separated by `\f`, optionally in parallel. |
+| `FormFields` | The interactive form; see [Forms](#forms). |
+| `Outlines` | The bookmarks; see [Navigation](#navigation). |
+| `EmbeddedFiles`, `GetEmbeddedFile(string)`, `ElectronicInvoice` | Attachments and e-invoices; see [Embedded files and e-invoices](#embedded-files-and-e-invoices). |
+| `Catalog`, `Trailer`, `GetObject(int)`, `Resolve(PdfObject)` | The object model; see [Object model](#object-model). |
+
+### Pages
+
+| Member | Description |
+| --- | --- |
+| `PdfPage.Number` | The 1-based page number. |
+| `MediaBox`, `CropBox` | The media box (US Letter, `PdfRectangle.Letter`, if the page declares no valid one) and the crop box clipped to it. |
+| `Rotation`, `Width`, `Height` | The clockwise rotation (0, 90, 180 or 270) and the displayed size in points (crop box, rotated). |
+| `Resources`, `Dictionary` | The resource dictionary (inherited from the page tree) and the page dictionary. |
+| `GetContentData()` | The decoded content stream bytes; several content streams are joined with a line feed. |
+
+`PdfRectangle` (a struct in user space, points, origin bottom left): `Left`, `Bottom`, `Right`, `Top`, `Width`,
+`Height`.
+
+### Text and layout
+
+| Member | Description |
+| --- | --- |
+| `PdfPage.ExtractText(PdfTextOptions?)` | The page text in content order, or in reading order with `Layout = ReadingOrder`. |
+| `PdfPage.GetLetters()` | Every glyph (`PdfLetter`: `Value`, `X`, `Y`, `EndX`, `EndY`, `Width`, `FontSize`, `FontName`). |
+| `PdfPage.GetWords(PdfTextOptions?)` | The words in content order (`PdfWord`: `Text`, `Bounds`, `FontSize`, `FontName`, `Rotation`). |
+| `PdfPage.GetTextBlocks(PdfTextOptions?)` | Blocks in reading order (`PdfTextBlock`: `Text`, `Bounds`, `Lines`), each with lines (`PdfTextLine`: `Text`, `Bounds`, `Words`). |
+
+`PdfTextOptions`: `Layout` (`PdfTextLayout.ContentOrder`, the fastest, or `ReadingOrder`), `MaxDegreeOfParallelism`
+(1; 0 = all processors), `IncludeAnnotations` (true), `WordGapRatio` (0.15 of the font size), `LineGapRatio` (0.5),
+`RemoveDuplicateGlyphs` (true).
+
+### Forms
+
+| Member | Description |
+| --- | --- |
+| `PdfDocument.FormFields` | The terminal fields of the AcroForm in field-tree order (`PdfFormField`). |
+| `FullName`, `Name`, `AlternateName` | The dotted full name, the field's own partial name, and the user-facing name (`/TU`, often a tooltip). |
+| `Type` | `PdfFormFieldType`: `Text`, `CheckBox`, `RadioButton`, `PushButton`, `ComboBox`, `ListBox`, `Signature` or `Unknown`. |
+| `Value`, `Values`, `DefaultValues`, `IsChecked` | The value as text, all values (several for multi-select list boxes), the defaults (`/DV`), and whether a check box or radio group is on. |
+| `Options` | The options of a choice field or the export values of a radio group (`PdfFormOption`: `ExportValue`, `DisplayText`). |
+| `Widgets`, `PageNumber` | Where the field appears (`PdfFormWidget`: `PageNumber`, `Bounds`, `ExportValue`), and the page of the first widget. |
+| `Flags`, `IsReadOnly`, `IsRequired`, `IsMultiline`, `IsPassword`, `IsMultiSelect`, `MaxLength` | The field flags (`/Ff`) and what they mean, and the maximum length of a text field. |
+| `Dictionary` | The field dictionary. |
+
+### Images
+
+| Member | Description |
+| --- | --- |
+| `PdfPage.GetImages(bool includeAnnotations = true)` | The images the page draws, in content order (`PdfImage`). |
+| `Width`, `Height`, `BitsPerComponent`, `Components`, `ColorSpace` | The size in samples and the sample layout. |
+| `Format`, `FileExtension` | How the samples are stored (`PdfImageFormat`: `Raw`, `Jpeg`, `Jpeg2000`, `Jbig2`, `CcittFax`) and the usual file extension. |
+| `Bounds`, `Name`, `IsInline`, `IsMask`, `HasSoftMask`, `Stream` | The rectangle on the page, the resource name, inline image, stencil mask, soft mask, and the image stream. |
+| `GetEncodedData()`, `ToPng()` | The bytes as stored (a complete JPEG or JPEG 2000 file for those formats), or a PNG for raw images and masks (null if the image cannot be converted). |
+
+### Navigation
+
+| Member | Description |
+| --- | --- |
+| `PdfDocument.Outlines` | The top-level bookmarks (`PdfOutlineItem`: `Title`, `IsOpen`, `Children`). |
+| `PdfPage.GetLinks()` | The link annotations (`PdfLink`: `Bounds`). |
+| `PageNumber`, `Destination`, `DestinationName`, `Uri`, `RemoteFile` | The target of a bookmark or link (`PdfNavigationTarget`): the page, the destination (`PdfDestination`: `PageNumber`, `Fit`, `Left`, `Top`, `Zoom`), the name of a named destination, a URL, or the file of a GoToR or Launch action. |
+
+`PdfDestinationFit`: `Xyz`, `Fit`, `FitHorizontal`, `FitVertical`, `FitRectangle`, `FitBoundingBox`,
+`FitBoundingBoxHorizontal`, `FitBoundingBoxVertical`, `Unknown`.
+
+### Embedded files and e-invoices
+
+| Member | Description |
+| --- | --- |
+| `PdfDocument.EmbeddedFiles` | The embedded files (`PdfEmbeddedFile`): the `/EmbeddedFiles` name tree in name order, then files only the catalog's `/AF` lists. |
+| `PdfDocument.GetEmbeddedFile(string)` | The file whose `Name` or `FileName` matches, exactly first and then ignoring case; null if there is none. |
+| `Name`, `FileName` | The name-tree key (null for `/AF`-only files), and the file name without any directory part. |
+| `Description`, `MimeType` | The description (`/Desc`) and the MIME type (`/Subtype`), such as `text/xml`. |
+| `Relationship`, `IsAssociatedWithDocument` | `PdfFileRelationship` (`/AFRelationship`: `Unspecified`, `Source`, `Data`, `Alternative`, `Supplement`, `EncryptedPayload`, `FormData`, `Schema`), and whether the catalog's `/AF` lists the file. |
+| `Size`, `CreationDate`, `ModificationDate`, `Checksum` | What `/Params` declares; the checksum is not verified. |
+| `GetData()`, `Stream`, `FileSpecification` | The contents, decrypted and decoded; the embedded file stream; the file specification dictionary. |
+| `PdfDocument.ElectronicInvoice` | The invoice of a ZUGFeRD, Factur-X or XRechnung PDF (`PdfElectronicInvoice`), or null. |
+| `Standard`, `IsDeclaredInMetadata` | `PdfInvoiceStandard` (`FacturX`, also used by ZUGFeRD 2.1+ and XRechnung; `Zugferd20`; `Zugferd1`; `Unknown` when the XMP declares none), and whether the XMP declares it. |
+| `DocumentFileName`, `DocumentType`, `Version`, `ConformanceLevel` | What the XMP declares (`fx:DocumentFileName` and its siblings); `ConformanceLevel` is the profile, such as `EN 16931` or `XRECHNUNG`. |
+| `File` | The embedded file with the invoice XML: the declared one, else the first with a usual name (`factur-x.xml`, `zugferd-invoice.xml`, `ZUGFeRD-invoice.xml`, `xrechnung.xml`). |
+
+### Object model
+
+| Member | Description |
+| --- | --- |
+| `PdfDocument.Catalog`, `Trailer` | The document catalog and the trailer (merged over incremental updates). |
+| `PdfDocument.GetObject(int)`, `Resolve(PdfObject)` | An indirect object by number (null if missing), and a reference resolved (other objects unchanged). |
+| `PdfObject` | The base class: `Kind` (`PdfObjectKind`: `Null`, `Boolean`, `Integer`, `Real`, `String`, `Name`, `Array`, `Dictionary`, `Stream`, `Reference`), `IsNumber`, `NumberValue`. |
+| `PdfDictionary` | `Count`, `Keys`, `ContainsKey`; `GetRaw` (as stored) and the resolving getters `Get`, `GetDictionary`, `GetArray`, `GetStream`, `GetName`, `GetText`, `GetNumber`, `GetInteger`, `GetBoolean`; enumerable as key-value pairs. |
+| `PdfArray` | `Count`, the indexer (as stored), `Get` (resolved), `GetNumber`, `ToNumbers`; enumerable. |
+| `PdfStream` | `Dictionary`, `ObjectNumber`, `Generation`, `GetData()` (decrypted and decoded up to an image filter), `GetRawData()` (as stored). |
+| `PdfString` | `Bytes` (decrypted), `Text` (PDFDocEncoding, UTF-16 or UTF-8), `IsHex`. |
+| `PdfName` | `Value` (without the slash, escapes decoded); compared by value with `==`. Common names are static fields, such as `PdfName.Type`. |
+| `PdfInteger`, `PdfReal`, `PdfBoolean`, `PdfNull`, `PdfReference` | `PdfInteger.Value` and `PdfInteger.Get(long)`, `PdfReal.Value`, `PdfBoolean.Value` with `True` and `False`, `PdfNull.Instance`, `PdfReference.ObjectNumber` and `Generation`. |
+
+### Errors, threads and memory
+
+Errors: `PdfException` is the base class. `PdfFormatException` is thrown when the input is not a PDF or is damaged
+beyond repair (or a stream exceeds the decoding limit), `PdfEncryptedException` when a password is needed or wrong,
+when the document uses a public-key security handler, or when embedded files need a password the document itself does
+not. Malformed input is meant to surface only as these exceptions, never as a crash or a hang; mutation fuzzing over
+the pdf.js test suite (50,000 damaged files so far) checks this.
 
 **Threads.** `PdfDocument`, `PdfPage` and the object model are safe to use from several threads at once.
 **Memory.** The file is held in memory (a `byte[]` you pass is used in place, not copied); decoded page content
@@ -250,8 +351,22 @@ produces garbage (custom encodings without ToUnicode), dot leaders, or annotatio
 
 ```bash
 dotnet format --verify-no-changes && dotnet build -c Release && dotnet test -c Release
-dotnet run --project tools/Hypapdf.Cli -c Release -- text file.pdf     # also: info, fonts, letters, corpus, fuzz
+dotnet run --project tools/Hypapdf.Cli -c Release -- text file.pdf
 ```
+
+The developer CLI (`tools/Hypapdf.Cli`, run from `dotnet/`):
+
+| Command | Does |
+| --- | --- |
+| `text <file> [--layout]` | Prints the text, in reading order with `--layout`. |
+| `info <file>` | Version, pages, encryption, repair, title, producer and e-invoice. |
+| `fonts <file>`, `font <file> <name>`, `ttf <file> <name>` | Lists the fonts per page; dumps one font of page 1 with its ToUnicode map; inspects an embedded TrueType program. |
+| `letters <file>` | The first glyphs of each page with code points, positions and fonts. |
+| `content <file> [page]`, `xobjects <file> <page>`, `object <file> <number>` | Dumps a page's content stream, its XObjects, or one indirect object. |
+| `fields`, `images`, `outline`, `attachments [--extract <dir>]` `<file\|dir>` | Lists form fields, images, bookmarks or embedded files of a file or every PDF in a directory; `--extract` saves the attachments. |
+| `time <file>`, `interp <file>` | Times opening, page tree, decoding and text extraction, or the content interpreter alone. |
+| `corpus <dir> [--out <dir>]` | Extracts the text of every PDF in a directory, reporting failures and time; `--out` saves the text. |
+| `fuzz <dir> [iterations] [seed]` | Mutates the PDFs of a directory and reports exceptions that are not `PdfException` and slow cases. |
 
 Run these from `dotnet/`. Test files are generated by [`testdata/generate.py`](../testdata/generate.py) with
 ReportLab, pypdf and fontTools. [`AGENTS.md`](AGENTS.md) and the repository's [`AGENTS.md`](../AGENTS.md) describe the

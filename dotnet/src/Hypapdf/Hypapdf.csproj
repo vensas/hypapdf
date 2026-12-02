@@ -6,7 +6,7 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <IsTrimmable>true</IsTrimmable>
     <IsAotCompatible>true</IsAotCompatible>
-    <Description>Fast, dependency-free PDF reader for .NET: document structure, metadata, streams and text extraction, with safe limits for untrusted input and thread-safe parallel page reading.</Description>
+    <Description>Fast, dependency-free PDF reader for .NET: document structure, metadata, streams, text extraction with layout and reading order, form fields, images, bookmarks and links, embedded files and ZUGFeRD, Factur-X and XRechnung invoice XML, with safe limits for untrusted input and thread-safe parallel page reading.</Description>
   </PropertyGroup>
 
   <ItemGroup>

@@ -19,6 +19,12 @@ All notable changes to Hypapdf are recorded here.
 - Developer CLI: `attachments <file|dir> [--extract <dir>]`, and `info` shows the invoice; the fuzz command also reads
   embedded files and the invoice declaration.
 
+### Changed
+
+- The README lists every public type and member, the developer CLI commands are documented, and the package
+  description names all features. The package's project URL (its homepage on nuget.org) is now
+  https://hypapdf.libs.vensas.de.
+
 ### Fixed
 
 - An AES-encrypted Flate stream whose padding is damaged no longer throws `CryptographicException`; it is decrypted
