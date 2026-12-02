@@ -94,7 +94,7 @@ internal sealed class CidToUnicode
     {
         using var resource = typeof(CidToUnicode).Assembly.GetManifestResourceStream($"Hypapdf.cid-{ordering}.bin")
             ?? throw new InvalidOperationException($"missing CID table {ordering}");
-        using var inflated = new DeflateStream(resource, CompressionMode.Decompress);
+        using var inflated = new BrotliStream(resource, CompressionMode.Decompress);
         using var buffer = new MemoryStream();
         inflated.CopyTo(buffer);
         return Decode(buffer.GetBuffer().AsSpan(0, (int)buffer.Length));

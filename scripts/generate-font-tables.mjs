@@ -70,7 +70,7 @@ for (let i = 0; i < cffStrings.length; i += 8) cff += "        " + cffStrings.sl
 fs.writeFileSync(path.join(fonts, "CffEncoding.Tables.g.cs"), cff + "    ];\n}\n");
 
 // CID-to-Unicode tables of the Adobe CJK collections, from Adobe's ToUnicode mapping resources (BSD-3-Clause).
-// Format (raw deflate): varint count of CIDs, then records until the end. A record is varint gap (CIDs skipped
+// Format (Brotli): varint count of CIDs, then records until the end. A record is varint gap (CIDs skipped
 // after the previous record) and varint n; n > 0 maps n consecutive CIDs to consecutive code points starting at
 // previous + zigzag delta; n = 0 maps one CID to a varint length and that many zigzag-delta code points.
 const ucs2 = "https://raw.githubusercontent.com/adobe-type-tools/mapping-resources-pdf/master/pdf2unicode/";
@@ -120,7 +120,8 @@ for (const ordering of ["Japan1", "GB1", "CNS1", "Korea1", "KR"]) {
     varint(out, cid - prevCid - 1); varint(out, n); varint(out, zigzag(value[0] - prevCp));
     prevCp = value[0] + n - 1; prevCid = cid + n - 1; i += n;
   }
-  fs.writeFileSync(path.join(resources, `cid-${ordering}.bin`), zlib.deflateRawSync(Buffer.from(out), { level: 9 }));
+  const brotli = { [zlib.constants.BROTLI_PARAM_QUALITY]: 11, [zlib.constants.BROTLI_PARAM_LGWIN]: 24, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: out.length };
+  fs.writeFileSync(path.join(resources, `cid-${ordering}.bin`), zlib.brotliCompressSync(Buffer.from(out), { params: brotli }));
 }
 fs.rmSync(tmp, { recursive: true });
 console.log("tables regenerated");
