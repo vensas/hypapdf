@@ -1,0 +1,131 @@
+name: Release
+
+# Publishes a release tag (vX.Y.Z, or vX.Y.Z-beta1) to nuget.org. Tag pushes need a workflow without
+# path filters: a tag on a commit that is already on main changes no files, so a path-filtered
+# workflow never starts. A manual run publishes an existing tag again (nuget.org keeps versions it
+# already has), or with dry_run builds, tests and packs without publishing. The publishing job runs
+# in the release environment; building and testing run outside it. See docs/releasing.md.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag, for example v0.1.0 (may be empty for a dry run)
+        required: false
+      dry_run:
+        description: Build, test and pack, publish nothing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag || (github.event_name == 'push' && github.ref_name) || '' }}
+  # The commit to release: the tag, or for a dry run without a tag the selected branch's commit.
+  REF: ${{ (inputs.tag && format('refs/tags/{0}', inputs.tag)) || github.sha }}
+  DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
+
+jobs:
+  version:
+    if: github.repository == 'vensas/hypapdf'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      suffix: ${{ steps.version.outputs.suffix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: version
+        run: |
+          if [ -n "$TAG" ]; then
+            scripts/release-version.sh "$TAG" | tee -a "$GITHUB_OUTPUT"
+          elif [ -n "$DRY_RUN" ]; then
+            scripts/release-version.sh --head | tee -a "$GITHUB_OUTPUT"
+          else
+            echo "::error::A release needs a tag; only a dry run can go without one"
+            exit 1
+          fi
+
+  pack:
+    needs: version
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dotnet
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      VERSION_SUFFIX: ${{ needs.version.outputs.suffix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.REF }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+            10.0.x
+            11.0.x
+      - run: dotnet restore
+      - run: dotnet build --no-restore -c Release -p:VersionSuffix="$VERSION_SUFFIX"
+      - run: dotnet test --no-build -c Release
+      - run: |
+          dotnet pack src/Hypapdf/Hypapdf.csproj --no-build -c Release -p:VersionSuffix="$VERSION_SUFFIX" -o artifacts
+          test -f "artifacts/Hypapdf.$VERSION.nupkg" || { echo "::error::Hypapdf was not packed as version $VERSION"; exit 1; }
+          test -f "artifacts/Hypapdf.$VERSION.snupkg" || { echo "::error::The symbol package is missing"; exit 1; }
+          ls -l artifacts
+      - name: Smoke-test the package from a clean project
+        run: |
+          mkdir -p "$RUNNER_TEMP/smoke" && cd "$RUNNER_TEMP/smoke"
+          dotnet new console --framework net10.0 --name Smoke --output . > /dev/null
+          dotnet add package Hypapdf --version "$VERSION" --source "$GITHUB_WORKSPACE/dotnet/artifacts"
+          cat > Program.cs <<'CS'
+          using Hypapdf;
+          using var pdf = await PdfDocument.OpenAsync(args[0]);
+          var text = pdf.ExtractText();
+          Console.WriteLine($"{pdf.PageCount} pages, {text.Length} characters");
+          return pdf.PageCount == 2 && text.StartsWith("Hello, World!") ? 0 : 1;
+          CS
+          dotnet run -- "$GITHUB_WORKSPACE/testdata/basic.pdf"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nuget-packages
+          path: dotnet/artifacts/*.*nupkg
+          if-no-files-found: error
+
+  nuget:
+    needs: pack
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check the configuration
+        env:
+          NUGET_USER: ${{ vars.NUGET_USER }}
+        run: test -n "$NUGET_USER" || { echo "::error::NUGET_USER is not set"; exit 1; }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nuget-packages
+          path: packages
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        id: login
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Push to nuget.org
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          dotnet nuget push "packages/*.nupkg" --api-key "$NUGET_API_KEY" \
+            --source https://api.nuget.org/v3/index.json --skip-duplicate
