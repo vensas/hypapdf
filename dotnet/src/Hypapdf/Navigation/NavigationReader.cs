@@ -4,7 +4,6 @@ namespace Hypapdf.Navigation;
 internal sealed class NavigationReader(PdfDocument document)
 {
     private const int MaxItems = 100_000;
-    private const int MaxNameTreeDepth = 32;
 
     private readonly Lazy<Dictionary<PdfDictionary, int>> _pageNumbers = new(() =>
     {
@@ -175,10 +174,9 @@ internal sealed class NavigationReader(PdfDocument document)
     private static Dictionary<string, PdfObject> ReadNamedDestinations(PdfDocument document)
     {
         var map = new Dictionary<string, PdfObject>(StringComparer.Ordinal);
-        if (document.Catalog.GetDictionary("Names")?.GetDictionary("Dests") is { } tree)
+        foreach (var (key, value) in Internal.NameTree.Read(document.Catalog.GetDictionary("Names")?.GetDictionary("Dests")))
         {
-            var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
-            WalkNameTree(tree, map, visited, 0);
+            map.TryAdd(key, value);
         }
 
         if (document.Catalog.GetDictionary("Dests") is { } old)
@@ -193,36 +191,6 @@ internal sealed class NavigationReader(PdfDocument document)
         }
 
         return map;
-    }
-
-    private static void WalkNameTree(PdfDictionary node, Dictionary<string, PdfObject> map, HashSet<PdfDictionary> visited, int depth)
-    {
-        if (depth > MaxNameTreeDepth || !visited.Add(node) || map.Count >= MaxItems)
-        {
-            return;
-        }
-
-        if (node.GetArray("Names") is { } names)
-        {
-            for (var i = 0; i + 1 < names.Count; i += 2)
-            {
-                if (names.Get(i) is PdfString key)
-                {
-                    map.TryAdd(key.Text, names.Get(i + 1));
-                }
-            }
-        }
-
-        if (node.GetArray("Kids") is { } kids)
-        {
-            for (var i = 0; i < kids.Count; i++)
-            {
-                if (kids.Get(i) is PdfDictionary kid)
-                {
-                    WalkNameTree(kid, map, visited, depth + 1);
-                }
-            }
-        }
     }
 
     private readonly record struct Resolved(PdfDestination? Destination, string? Uri, string? RemoteFile, string? Name);

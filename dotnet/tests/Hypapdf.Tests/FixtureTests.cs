@@ -55,6 +55,25 @@ public class FixtureTests
     }
 
     [Fact]
+    public async Task AesStreamsWithBadPaddingAreReadWithoutPadding()
+    {
+        var bytes = await File.ReadAllBytesAsync(Path("encrypted-attachments.pdf"));
+        using (var pdf = PdfDocument.Open(bytes))
+        {
+            var content = (PdfStream)pdf.Resolve(pdf.Pages[0].Dictionary.GetRaw("Contents")!);
+            Assert.True(System.Runtime.InteropServices.MemoryMarshal.TryGetArray(content.GetRawData(), out var segment));
+            bytes = (byte[])bytes.Clone();
+            bytes[segment.Offset + segment.Count - 1] ^= 0x55;
+        }
+
+        using var damaged = PdfDocument.Open(bytes);
+        var stream = (PdfStream)damaged.Resolve(damaged.Pages[0].Dictionary.GetRaw("Contents")!);
+        Assert.Equal("FlateDecode", stream.Dictionary.GetName("Filter"));
+        _ = stream.GetData();
+        _ = damaged.Pages[0].ExtractText();
+    }
+
+    [Fact]
     public async Task RotatedPage()
     {
         using var pdf = await PdfDocument.OpenAsync(Path("rotated.pdf"));

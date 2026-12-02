@@ -223,6 +223,11 @@ switch (args[0])
             {
                 using var pdf = PdfDocument.Open(bytes);
                 _ = pdf.Info.Title;
+                foreach (var attachment in pdf.EmbeddedFiles)
+                {
+                    _ = attachment.GetData();
+                }
+
                 foreach (var page in pdf.Pages)
                 {
                     page.ExtractText();
@@ -363,6 +368,35 @@ switch (args[0])
             }
             catch (PdfException)
             {
+            }
+        }
+
+        return 0;
+    }
+
+    case "attachments":
+    {
+        var extract = Array.IndexOf(args, "--extract") is var at and >= 0 && at + 1 < args.Length ? args[at + 1] : null;
+        var files = Directory.Exists(args[1]) ? Directory.GetFiles(args[1], "*.pdf").Order(StringComparer.Ordinal).ToArray() : [args[1]];
+        foreach (var file in files)
+        {
+            try
+            {
+                using var pdf = await PdfDocument.OpenAsync(file);
+                foreach (var attachment in pdf.EmbeddedFiles)
+                {
+                    var data = attachment.GetData();
+                    Console.WriteLine($"{Path.GetFileName(file)}\t{attachment.FileName}\t{attachment.MimeType}\t{attachment.Relationship}\t{data.Length}");
+                    if (extract is not null && attachment.FileName.Length > 0)
+                    {
+                        Directory.CreateDirectory(extract);
+                        await File.WriteAllBytesAsync(Path.Combine(extract, attachment.FileName), data);
+                    }
+                }
+            }
+            catch (PdfException e)
+            {
+                Console.Error.WriteLine($"{Path.GetFileName(file)}\t{e.Message}");
             }
         }
 

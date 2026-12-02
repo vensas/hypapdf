@@ -2,6 +2,23 @@
 
 All notable changes to Hypapdf are recorded here.
 
+## 0.3.0 (unreleased)
+
+### Added
+
+- Embedded files: `PdfDocument.EmbeddedFiles` and `GetEmbeddedFile(name)` read the `/EmbeddedFiles` name tree and the
+  catalog's associated files (`/AF`, PDF/A-3) as `PdfEmbeddedFile` with file name, description, MIME type,
+  relationship (`PdfFileRelationship`), size, dates, checksum and `GetData()`. This reads the invoice XML of ZUGFeRD,
+  Factur-X and XRechnung PDFs. File names are returned without a directory part.
+- Encrypted embedded files honour the `/EFF` crypt filter. Attachments encrypted with a password that a document with
+  unencrypted pages does not need raise `PdfEncryptedException` from `GetData()` instead of returning ciphertext.
+- Developer CLI: `attachments <file|dir> [--extract <dir>]`; the fuzz command also reads embedded files.
+
+### Fixed
+
+- An AES-encrypted Flate stream whose padding is damaged no longer throws `CryptographicException`; it is decrypted
+  without removing the padding, as other AES streams already were.
+
 ## 0.2.0 (2026-12-02)
 
 ### Added
