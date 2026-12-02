@@ -29,8 +29,9 @@ public enum PdfFileRelationship
 }
 
 /// <summary>
-/// A file embedded in the document: an entry of the /EmbeddedFiles name tree or a file associated with the document
-/// (the catalog's /AF array, as PDF/A-3 and ZUGFeRD/Factur-X use it).
+/// A file embedded in the document: an entry of the /EmbeddedFiles name tree, a file associated with the document
+/// (the catalog's /AF array, as PDF/A-3 and ZUGFeRD/Factur-X use it), or the file of a file attachment annotation
+/// (<see cref="PdfFileAttachment.File"/>).
 /// </summary>
 /// <example>
 /// <code>
@@ -74,7 +75,7 @@ public sealed class PdfEmbeddedFile
         }
     }
 
-    /// <summary>The key in the /EmbeddedFiles name tree, or null for a file that is only listed in the catalog's /AF.</summary>
+    /// <summary>The key in the /EmbeddedFiles name tree, or null for a file that is only listed in the catalog's /AF or attached to a page.</summary>
     public string? Name { get; }
 
     /// <summary>

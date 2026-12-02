@@ -5,7 +5,7 @@
 <p align="center">
   <b>Fast, dependency-free PDF reading. Hypapdf opens PDFs, exposes their structure and metadata, decodes streams and
   extracts text, words and reading order, form fields, images, bookmarks, links and embedded files (such as ZUGFeRD and
-  Factur-X invoice XML). It is safe for untrusted input, and thread-safe so pages can be read in parallel.</b>
+  Factur-X invoice XML, and files attached to pages). It is safe for untrusted input, and thread-safe so pages can be read in parallel.</b>
 </p>
 
 <p align="center">
@@ -63,6 +63,7 @@ foreach (var field in pdf.FormFields) Console.WriteLine($"{field.FullName} = {fi
 foreach (var image in pdf.Pages[0].GetImages()) Console.WriteLine(image);
 foreach (var item in pdf.Outlines) Console.WriteLine($"{item.Title} -> page {item.PageNumber}");
 foreach (var file in pdf.EmbeddedFiles) Console.WriteLine($"{file.FileName} ({file.MimeType})");
+foreach (var attachment in pdf.Pages[0].GetFileAttachments()) Console.WriteLine($"{attachment.File.FileName} at {attachment.Bounds}");
 byte[]? invoiceXml = pdf.ElectronicInvoice?.File?.GetData(); // ZUGFeRD, Factur-X, XRechnung
 ```
 
