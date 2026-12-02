@@ -1,4 +1,4 @@
-// Regenerates the data tables in src/Hypapdf/Fonts/*.g.cs and src/Hypapdf/Resources/*.txt.
+// Regenerates the data tables in dotnet/src/Hypapdf/Fonts/*.g.cs and dotnet/src/Hypapdf/Resources/*.txt.
 //
 //   node scripts/generate-font-tables.mjs
 //
@@ -9,8 +9,8 @@ import path from "node:path";
 import os from "node:os";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
-const fonts = path.join(root, "src/Hypapdf/Fonts");
-const resources = path.join(root, "src/Hypapdf/Resources");
+const fonts = path.join(root, "dotnet/src/Hypapdf/Fonts");
+const resources = path.join(root, "dotnet/src/Hypapdf/Resources");
 const pdfjs = "https://raw.githubusercontent.com/mozilla/pdf.js/master/src/core/";
 const agl = "https://raw.githubusercontent.com/adobe-type-tools/agl-aglfn/master/";
 

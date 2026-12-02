@@ -6,9 +6,9 @@ See the LICENSE file for the full text.
 
 This product includes data derived from third-party sources:
 
-- src/Hypapdf/Resources/glyphlist.txt and zapfdingbats.txt: the Adobe Glyph List and
+- dotnet/src/Hypapdf/Resources/glyphlist.txt and zapfdingbats.txt: the Adobe Glyph List and
   the ITC Zapf Dingbats Glyph List, Copyright 2002-2019 Adobe, BSD 3-Clause License
   (https://github.com/adobe-type-tools/agl-aglfn).
-- src/Hypapdf/Fonts/*.Tables.g.cs: the character encodings of ISO 32000-1 Annex D and the
+- dotnet/src/Hypapdf/Fonts/*.Tables.g.cs: the character encodings of ISO 32000-1 Annex D and the
   glyph widths of the Adobe Core14 font metrics, as tabulated by pdf.js
   (Copyright Mozilla Foundation, Apache License 2.0, https://github.com/mozilla/pdf.js).

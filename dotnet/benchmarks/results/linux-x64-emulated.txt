@@ -1,5 +1,5 @@
 # linux/amd64 container emulated with Rosetta on the M1 Max (Podman), .NET 10.0.404 SDK, 2026-12-01. Emulated: compare ratios, not absolute times.
-# podman build --platform linux/amd64 -t hypapdf-bench-amd64 -f benchmarks/Containerfile . && podman run --rm --platform linux/amd64 hypapdf-bench-amd64 benchmarks/run.sh --runs 3 --task text --task open
+# podman build --platform linux/amd64 -t hypapdf-bench-amd64 -f dotnet/benchmarks/Containerfile dotnet && podman run --rm --platform linux/amd64 hypapdf-bench-amd64 benchmarks/run.sh --runs 3 --task text --task open
 corpus: /src/benchmarks/corpus (8 files, 31M); runs: 3; 10.0.404
 Hypapdf      text                498.5 ms      62.0 MiB/s  alloc      75.8 MiB  files 8/8  chars 3242398
   peak RSS 173 MiB

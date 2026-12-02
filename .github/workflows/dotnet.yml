@@ -1,8 +1,16 @@
 name: .NET
 
+# Path filters on push compare only the commits in that push, so a push runs just the
+# workflows whose files it touched.
 on:
   push:
+    paths: ["dotnet/**", ".github/workflows/dotnet.yml", "testdata/**"]
   pull_request:
+    paths: ["dotnet/**", ".github/workflows/dotnet.yml", "testdata/**"]
+
+defaults:
+  run:
+    working-directory: dotnet
 
 permissions:
   contents: read
@@ -32,9 +40,9 @@ jobs:
             awk -v r="$rate" 'BEGIN { exit (r >= 0.8) ? 0 : 1 }'
           done
       - name: Fuzz the parser with mutated test files
-        run: dotnet run --project tools/Hypapdf.Cli -c Release --no-build -- fuzz testdata 2000 1
+        run: dotnet run --project tools/Hypapdf.Cli -c Release --no-build -- fuzz ../testdata 2000 1
       - run: dotnet pack src/Hypapdf/Hypapdf.csproj --no-build -c Release -o artifacts
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages
-          path: artifacts/*.nupkg
+          path: dotnet/artifacts/*.nupkg
