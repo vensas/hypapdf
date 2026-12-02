@@ -9,6 +9,8 @@ internal struct TextSink : IGlyphSink
 
     public readonly bool CollectsGlyphs => true;
 
+    public readonly bool CollectsMarkedContent => _skipArtifacts;
+
     public readonly void AddImage(PdfImage image)
     {
     }
@@ -26,6 +28,7 @@ internal struct TextSink : IGlyphSink
     private readonly double _wordGap;
     private readonly double _lineGap;
     private readonly RecentGlyph[]? _recent;
+    private readonly bool _skipArtifacts;
     private int _recentCount;
     private int _duplicateOf;
     private bool _hasPrevious;
@@ -40,6 +43,7 @@ internal struct TextSink : IGlyphSink
         _text.Clear();
         _wordGap = options.WordGapRatio;
         _lineGap = options.LineGapRatio;
+        _skipArtifacts = !options.IncludeArtifacts;
         _recent = options.RemoveDuplicateGlyphs ? t_recent ?? new RecentGlyph[Recent] : null;
         if (_recent is not null)
         {
@@ -50,6 +54,11 @@ internal struct TextSink : IGlyphSink
 
     public void Add(in Glyph glyph)
     {
+        if (_skipArtifacts && glyph.Marked.Artifact)
+        {
+            return;
+        }
+
         var text = glyph.Text;
         if (_hasPrevious)
         {
@@ -195,6 +204,8 @@ internal struct LetterSink : IGlyphSink
 
     public readonly bool CollectsGlyphs => true;
 
+    public readonly bool CollectsMarkedContent => false;
+
     public readonly void AddImage(PdfImage image)
     {
     }
@@ -216,6 +227,8 @@ internal struct NullSink : IGlyphSink
 
     public readonly bool CollectsGlyphs => true;
 
+    public readonly bool CollectsMarkedContent => false;
+
     public readonly void AddImage(PdfImage image)
     {
     }
@@ -233,6 +246,8 @@ internal struct ImageSink : IGlyphSink
     public readonly bool CollectsImages => true;
 
     public readonly bool CollectsGlyphs => false;
+
+    public readonly bool CollectsMarkedContent => false;
 
     public readonly IReadOnlyList<PdfImage> Images => (IReadOnlyList<PdfImage>?)_images ?? [];
 

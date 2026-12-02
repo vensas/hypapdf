@@ -113,7 +113,7 @@ public sealed class PdfPage
     {
         options ??= PdfTextOptions.Default;
         using var data = ContentData();
-        var sink = new WordSink(options);
+        var sink = new WordSink(options, options.UseStructureTree && _document.IsTagged);
         var interpreter = ContentInterpreter<WordSink>.Rent(_document);
         try
         {
@@ -133,10 +133,25 @@ public sealed class PdfPage
 
     /// <summary>
     /// The text of the page as blocks of lines in reading order: words are grouped into lines by baseline, lines are
-    /// split at column gaps and grouped into blocks, and the blocks are ordered column by column, top to bottom.
+    /// split at column gaps and grouped into blocks, and the blocks are ordered column by column, top to bottom. On a
+    /// page of a tagged PDF, the blocks follow the structure tree instead: the text of each block-level structure
+    /// element (paragraph, heading, list item, table cell) in tree order, followed by the text the tree does not refer
+    /// to (see <see cref="PdfTextOptions.UseStructureTree"/>).
     /// </summary>
     /// <exception cref="PdfFormatException">A content stream cannot be decoded.</exception>
-    public IReadOnlyList<PdfTextBlock> GetTextBlocks(PdfTextOptions? options = null) => LayoutEngine.Build([.. GetWords(options)]);
+    public IReadOnlyList<PdfTextBlock> GetTextBlocks(PdfTextOptions? options = null)
+    {
+        options ??= PdfTextOptions.Default;
+        var words = GetWords(options);
+        if (options.UseStructureTree
+            && _document.Structure?.ForPage(Dictionary) is { } items
+            && StructureLayout.Build(words, items) is { } blocks)
+        {
+            return blocks;
+        }
+
+        return LayoutEngine.Build([.. words]);
+    }
 
     /// <summary>
     /// The images the page draws, in content order: image XObjects (also inside Form XObjects) and inline images,

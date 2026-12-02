@@ -19,8 +19,9 @@ public enum PdfTextLayout
 /// <summary>A word: glyphs on one baseline with no gap between them.</summary>
 public sealed class PdfWord
 {
-    internal PdfWord(string text, PdfRectangle bounds, double fontSize, string fontName, double rotation, double baselineX, double baselineY, double endX, double endY)
+    internal PdfWord(string text, PdfRectangle bounds, double fontSize, string fontName, double rotation, double baselineX, double baselineY, double endX, double endY, Text.MarkedContent marked)
     {
+        Marked = marked;
         Text = text;
         Bounds = bounds;
         FontSize = fontSize;
@@ -54,6 +55,9 @@ public sealed class PdfWord
     internal double EndX { get; }
 
     internal double EndY { get; }
+
+    /// <summary>The marked-content sequence of the word's first glyph.</summary>
+    internal Text.MarkedContent Marked { get; }
 
     /// <inheritdoc/>
     public override string ToString() => Text;

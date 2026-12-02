@@ -33,6 +33,7 @@ public sealed class PdfDocument : IDisposable
     private readonly Lazy<IReadOnlyList<PdfOutlineItem>> _outlines;
     private readonly Lazy<IReadOnlyList<PdfEmbeddedFile>> _embeddedFiles;
     private readonly Lazy<PdfElectronicInvoice?> _invoice;
+    private readonly Lazy<Text.StructureTree?> _structure;
     private readonly FontCache _fonts;
 
     private PdfDocument(ReadOnlyMemory<byte> data, PdfReadOptions? options)
@@ -76,6 +77,7 @@ public sealed class PdfDocument : IDisposable
         _embeddedFiles = new Lazy<IReadOnlyList<PdfEmbeddedFile>>(() => Attachments.EmbeddedFileReader.Read(this), LazyThreadSafetyMode.ExecutionAndPublication);
         _invoice = new Lazy<PdfElectronicInvoice?>(() => Attachments.InvoiceReader.Read(this), LazyThreadSafetyMode.ExecutionAndPublication);
         _formFields = new Lazy<IReadOnlyList<PdfFormField>>(() => Forms.FormReader.Read(this), LazyThreadSafetyMode.ExecutionAndPublication);
+        _structure = new Lazy<Text.StructureTree?>(() => Text.StructureTree.Read(Catalog, _store), LazyThreadSafetyMode.ExecutionAndPublication);
         _info = new Lazy<PdfDocumentInfo>(() => new PdfDocumentInfo(_store.Trailer.GetDictionary(PdfName.Info)), LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
@@ -103,6 +105,12 @@ public sealed class PdfDocument : IDisposable
 
     /// <summary>The user access permissions (/P) of an encrypted document; -1 (all) when it is not encrypted.</summary>
     public int Permissions => _store.Security?.Permissions ?? -1;
+
+    /// <summary>
+    /// True if the document is a tagged PDF: its catalog has a structure tree (/StructTreeRoot), which
+    /// <see cref="PdfTextLayout.ReadingOrder"/> follows (see <see cref="PdfTextOptions.UseStructureTree"/>).
+    /// </summary>
+    public bool IsTagged => Catalog.GetDictionary("StructTreeRoot") is not null;
 
     /// <summary>True if the cross-reference table was damaged and rebuilt by scanning the file.</summary>
     public bool WasRepaired => _store.WasRepaired;
@@ -204,6 +212,8 @@ public sealed class PdfDocument : IDisposable
     public byte[]? XmpMetadata => Catalog.GetStream(PdfName.Metadata)?.GetData();
 
     internal ObjectStore Store => _store;
+
+    internal Text.StructureTree? Structure => _structure.Value;
 
     internal FontCache Fonts => _fonts;
 

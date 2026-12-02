@@ -9,6 +9,8 @@ internal struct WordSink : IGlyphSink
 
     public readonly bool CollectsGlyphs => true;
 
+    public readonly bool CollectsMarkedContent => _collectsMarkedContent;
+
     public readonly void AddImage(PdfImage image)
     {
     }
@@ -18,6 +20,8 @@ internal struct WordSink : IGlyphSink
     private readonly double _wordGap;
     private readonly double _lineGap;
     private readonly bool _dedupe;
+    private readonly bool _includeArtifacts;
+    private readonly bool _collectsMarkedContent;
     private readonly List<PdfWord> _words;
     private readonly StringBuilder _text;
     private bool _open;
@@ -30,12 +34,17 @@ internal struct WordSink : IGlyphSink
     private double _size;
     private PdfRectangle _bounds;
     private string _fontName;
+    private MarkedContent _marked;
 
-    public WordSink(PdfTextOptions options)
+    /// <param name="options">The text options.</param>
+    /// <param name="markedContent">Whether words need their marked content (for the structure tree).</param>
+    public WordSink(PdfTextOptions options, bool markedContent)
     {
+        _collectsMarkedContent = markedContent || !options.IncludeArtifacts;
         _wordGap = options.WordGapRatio;
         _lineGap = options.LineGapRatio;
         _dedupe = options.RemoveDuplicateGlyphs;
+        _includeArtifacts = options.IncludeArtifacts;
         _words = [];
         _text = new StringBuilder();
         _fontName = string.Empty;
@@ -43,6 +52,11 @@ internal struct WordSink : IGlyphSink
 
     public void Add(in Glyph glyph)
     {
+        if (!_includeArtifacts && glyph.Marked.Artifact)
+        {
+            return;
+        }
+
         if (_open)
         {
             var size = Math.Max(glyph.Size, _size);
@@ -75,9 +89,15 @@ internal struct WordSink : IGlyphSink
             _size = glyph.Size;
             _bounds = box;
             _fontName = glyph.Font.Name;
+            _marked = glyph.Marked;
         }
         else
         {
+            if (!_marked.HasMcid && glyph.Marked.HasMcid)
+            {
+                _marked = glyph.Marked;
+            }
+
             _size = Math.Max(_size, glyph.Size);
             _bounds = new PdfRectangle(Math.Min(_bounds.Left, box.Left), Math.Min(_bounds.Bottom, box.Bottom), Math.Max(_bounds.Right, box.Right), Math.Max(_bounds.Top, box.Top));
         }
@@ -126,7 +146,7 @@ internal struct WordSink : IGlyphSink
         }
 
         var rotation = Math.Atan2(_dirY, _dirX) * 180 / Math.PI;
-        _words.Add(new PdfWord(text, _bounds, _size, _fontName, Math.Round(rotation, 3), _startX, _startY, _endX, _endY));
+        _words.Add(new PdfWord(text, _bounds, _size, _fontName, Math.Round(rotation, 3), _startX, _startY, _endX, _endY, _marked));
     }
 
     private readonly bool IsDuplicate(string text)

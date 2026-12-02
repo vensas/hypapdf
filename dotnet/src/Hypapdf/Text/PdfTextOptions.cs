@@ -31,6 +31,20 @@ public sealed class PdfTextOptions
     /// <summary>The order of the text: <see cref="PdfTextLayout.ContentOrder"/> (the default) or <see cref="PdfTextLayout.ReadingOrder"/>.</summary>
     public PdfTextLayout Layout { get; init; } = PdfTextLayout.ContentOrder;
 
+    /// <summary>
+    /// Follow the structure tree of a tagged PDF in <see cref="PdfTextLayout.ReadingOrder"/> and
+    /// <see cref="PdfPage.GetTextBlocks(PdfTextOptions?)"/> (default true). Pages of untagged documents, documents whose
+    /// tags are marked as suspect, and pages whose text is mostly not tagged are always laid out by position. Set it to
+    /// false to lay out tagged pages by position too.
+    /// </summary>
+    public bool UseStructureTree { get; init; } = true;
+
+    /// <summary>
+    /// Include text marked as an artifact (running headers and footers, page numbers, watermarks) in tagged documents
+    /// (default true). When false, it is left out of the text, the words and the blocks.
+    /// </summary>
+    public bool IncludeArtifacts { get; init; } = true;
+
     internal static PdfTextOptions Default { get; } = new();
 }
 
