@@ -76,6 +76,8 @@ byte[]? invoiceXml = pdf.ElectronicInvoice?.File?.GetData(); // ZUGFeRD, Factur-
 | `scripts/` | Generator for the font data tables (encodings, metrics, CJK CID-to-Unicode), release version check, release notes from the changelog |
 | `docs/` | [Releasing](docs/releasing.md) |
 | `docs/assets/` | README banner and package icon, and `banner.py`, which generates them |
+| `skills/hypapdf/` | Agent skill (`SKILL.md`) for using Hypapdf, generated from the published documentation |
+| `context7.json` | Context7 configuration: the folders and rules Context7 indexes for the library documentation |
 | `.factory/` | Configuration of the local software factory: the checks it runs before opening a pull request, the same as CI |
 | `.github/dependabot.yml` | Weekly Dependabot updates for the NuGet packages under `dotnet/` (minor and patch grouped) and the pinned GitHub Actions |
 | `.github/workflows/` | One workflow per implementation, triggered by changes to its own directory or to `testdata/`; `release.yml` publishes release tags |

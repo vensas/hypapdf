@@ -1,0 +1,39 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "Hypapdf",
+  "description": "A PDF reader for .NET that extracts text, words and reading order, form fields, images, bookmarks, links and embedded files such as ZUGFeRD and Factur-X invoice XML, with no runtime dependencies. Safe for untrusted input and thread-safe.",
+  "folders": [
+    "dotnet"
+  ],
+  "excludeFolders": [
+    "benchmarks",
+    "testdata",
+    "tests",
+    "test",
+    ".github",
+    "docs"
+  ],
+  "excludeFiles": [
+    "CHANGELOG.md",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "CLAUDE.local.md",
+    "CONTRIBUTING.md",
+    "CLA.md",
+    "NOTICE"
+  ],
+  "rules": [
+    "The whole file is held in memory, so limit the request size of upload endpoints to what you are willing to load.",
+    "Catch PdfEncryptedException for a missing or wrong password and PdfFormatException for files that are not PDFs or are damaged beyond repair."
+  ],
+  "previousVersions": [
+    {
+      "tag": "v0.2.0",
+      "title": "Hypapdf 0.2.0"
+    },
+    {
+      "tag": "v0.1.0",
+      "title": "Hypapdf 0.1.0"
+    }
+  ]
+}
