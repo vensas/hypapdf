@@ -22,7 +22,7 @@ figures and limitations. `CHANGELOG.md` records what each version added.
 | `context7.json` | Context7 configuration: indexed folders, excluded files, usage rules and previous version tags |
 | `.factory/` | `config.json`: the `verify` commands the local software factory runs before it opens a pull request, the same as CI (`work/` is local and not committed) |
 | `.github/dependabot.yml` | Weekly Dependabot updates for the NuGet packages under `dotnet/` (minor and patch grouped) and the pinned GitHub Actions |
-| `.github/workflows/` | One workflow per implementation, triggered by changes to its directory, its workflow or `testdata/` |
+| `.github/workflows/` | One workflow per implementation, triggered by changes to its directory, its workflow or `testdata/`; `cla.yml` asks first-time contributors to sign `CLA.md` |
 
 ## Core Principles
 
@@ -53,6 +53,9 @@ figures and limitations. `CHANGELOG.md` records what each version added.
 
 - Everything is Apache 2.0. Data derived from third parties (Adobe Glyph List, pdf.js tables) is listed in `NOTICE`.
 - Check the licence of every new dependency, including test and benchmark dependencies.
+- Outside contributors sign the [Contributor License Agreement](CLA.md) before their first pull request is merged;
+  the CLA workflow asks for it. Do not merge code from authors who have not signed, and do not copy code from other
+  projects into a contribution.
 
 ## Documentation Rules
 
