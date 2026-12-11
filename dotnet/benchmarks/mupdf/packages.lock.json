@@ -2,11 +2,17 @@
   "version": 1,
   "dependencies": {
     "net10.0": {
+      "MuPDF.NativeAssets.Linux.x64": {
+        "type": "Direct",
+        "requested": "[1.28.6, )",
+        "resolved": "1.28.6",
+        "contentHash": "jST+qQcDUNG45hCXFWDhQeV0nC6Fu37xev9seEQ8MjYQxtqB55kvrT1OhrWDbBs7vjVW7nQuvxZ9FUCSGnuVFw=="
+      },
       "MuPDF.NET": {
         "type": "Direct",
-        "requested": "[4.1.2, )",
-        "resolved": "4.1.2",
-        "contentHash": "60NZsAx+IwrR9jHFoEeK48B9ifFYVUZF+CrwSc8SSKy33WCit6EDcUAdb5hmN/JikfQdUvM4XLJAA4TRdXZ1lA==",
+        "requested": "[4.2.0, )",
+        "resolved": "4.2.0",
+        "contentHash": "qSH6pwI2qdT8cFmfn/QMoRUML9IkS/DqpBfVKLtqdR/D556qkOT/fttVmcQOQL6mIZ8yUaBMJVKZV5T1r9Ar+g==",
         "dependencies": {
           "Azure.AI.OpenAI": "2.1.0",
           "Azure.Search.Documents": "11.6.0",
@@ -162,11 +168,6 @@
         "type": "Transitive",
         "resolved": "1.28.6",
         "contentHash": "3yvA5s89vV1BJL2TPiBHZQHG6TCtMbhl666aFd6YGcg11Urc5AgWsEtUgMphqKRi7qbKw0VtHa4yIV1t3StH9A=="
-      },
-      "MuPDF.NativeAssets.Linux.x64": {
-        "type": "Transitive",
-        "resolved": "1.28.6",
-        "contentHash": "jST+qQcDUNG45hCXFWDhQeV0nC6Fu37xev9seEQ8MjYQxtqB55kvrT1OhrWDbBs7vjVW7nQuvxZ9FUCSGnuVFw=="
       },
       "MuPDF.NativeAssets.Windows.x64": {
         "type": "Transitive",

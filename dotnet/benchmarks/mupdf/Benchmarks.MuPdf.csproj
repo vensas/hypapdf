@@ -5,7 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\workload\Benchmarks.Workload.csproj" />
-    <PackageReference Include="MuPDF.NET" Version="4.1.2" />
+    <PackageReference Include="MuPDF.NET" Version="4.2.0" />
     <!-- MuPDF publishes no macOS arm64 binaries; run this project on Linux (see run-linux.sh) or Windows. -->
     <PackageReference Include="MuPDF.NativeAssets.Linux.arm64" Version="1.28.6" Condition="$([MSBuild]::IsOSPlatform('Linux')) And '$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'Arm64'" />
     <PackageReference Include="MuPDF.NativeAssets.Linux.x64" Version="1.28.6" Condition="$([MSBuild]::IsOSPlatform('Linux')) And '$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'X64'" />
