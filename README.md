@@ -80,12 +80,14 @@ byte[]? invoiceXml = pdf.ElectronicInvoice?.File?.GetData(); // ZUGFeRD, Factur-
 | `context7.json` | Context7 configuration: the folders and rules Context7 indexes for the library documentation |
 | `.factory/` | Configuration of the local software factory: the checks it runs before opening a pull request, the same as CI |
 | `.github/dependabot.yml` | Weekly Dependabot updates for the NuGet packages under `dotnet/` (minor and patch grouped) and the pinned GitHub Actions |
-| `.github/workflows/` | One workflow per implementation, triggered by changes to its own directory or to `testdata/`; `release.yml` publishes release tags |
+| `.github/workflows/` | One workflow per implementation, triggered by changes to its own directory or to `testdata/`; `release.yml` publishes release tags; `cla.yml` asks first-time contributors to sign the CLA |
 
 ## Contributing
 
-Read [`AGENTS.md`](AGENTS.md) and the implementation's own `AGENTS.md`. Record user-visible changes in
-[`CHANGELOG.md`](CHANGELOG.md) and keep the READMEs complete: every feature and public API member is documented.
+Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). First-time contributors sign the
+[Contributor License Agreement](CLA.md) on their pull request. Read [`AGENTS.md`](AGENTS.md) and the implementation's
+own `AGENTS.md`. Record user-visible changes in [`CHANGELOG.md`](CHANGELOG.md) and keep the READMEs complete: every
+feature and public API member is documented.
 
 ## License
 
