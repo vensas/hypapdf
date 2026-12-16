@@ -4,7 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\workload\Benchmarks.Workload.csproj" />
-    <PackageReference Include="PDFsharp" Version="6.5.0" />
+    <PackageReference Include="PDFsharp" Version="6.5.1" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.1" />
   </ItemGroup>
 </Project>
