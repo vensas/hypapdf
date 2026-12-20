@@ -8,6 +8,6 @@
     <PackageReference Include="PDFiumCore" Version="4688.0.0" />
     <!-- PDFiumCore ships no arm64 binaries; these are the same pdfium-binaries builds for every platform. -->
     <PackageReference Include="bblanchon.PDFium.macOS" Version="160.0.8193" Condition="$([MSBuild]::IsOSPlatform('OSX'))" />
-    <PackageReference Include="bblanchon.PDFium.Linux" Version="160.0.8193" Condition="$([MSBuild]::IsOSPlatform('Linux'))" />
+    <PackageReference Include="bblanchon.PDFium.Linux" Version="161.0.8206" Condition="$([MSBuild]::IsOSPlatform('Linux'))" />
   </ItemGroup>
 </Project>
