@@ -4,15 +4,15 @@
     "net10.0": {
       "MuPDF.NativeAssets.Linux.x64": {
         "type": "Direct",
-        "requested": "[1.28.6, )",
-        "resolved": "1.28.6",
-        "contentHash": "jST+qQcDUNG45hCXFWDhQeV0nC6Fu37xev9seEQ8MjYQxtqB55kvrT1OhrWDbBs7vjVW7nQuvxZ9FUCSGnuVFw=="
+        "requested": "[1.28.7, )",
+        "resolved": "1.28.7",
+        "contentHash": "Tki4zyd2sgb3wRplxbp/SNjwl6BvmNiTTYM+6FHxPDoVDEL7DdX0DONc0ScRpU3jfK44xBU9xs/Wy8FtJp0qVA=="
       },
       "MuPDF.NET": {
         "type": "Direct",
-        "requested": "[4.2.0, )",
-        "resolved": "4.2.0",
-        "contentHash": "qSH6pwI2qdT8cFmfn/QMoRUML9IkS/DqpBfVKLtqdR/D556qkOT/fttVmcQOQL6mIZ8yUaBMJVKZV5T1r9Ar+g==",
+        "requested": "[4.3.0, )",
+        "resolved": "4.3.0",
+        "contentHash": "1i6LNLdPIEpZbYjtG5A/hr8hCvQfjzL3PcA3xtFoMLHQgYx+xMunrwE5S/OwCEuDbf+MLYDEKr/PsnthFJoeCQ==",
         "dependencies": {
           "Azure.AI.OpenAI": "2.1.0",
           "Azure.Search.Documents": "11.6.0",
@@ -21,7 +21,7 @@
           "Microsoft.Extensions.AI.OpenAI": "10.3.0",
           "Microsoft.ML.OnnxRuntime": "1.24.3",
           "MuPDF.Fonts": "1.0.5",
-          "MuPDF.NativeAssets": "1.28.6",
+          "MuPDF.NativeAssets": "1.28.7",
           "Newtonsoft.Json": "13.0.4",
           "RapidOcrNet": "2.0.0",
           "SharpZipLib": "1.4.2",
@@ -149,35 +149,35 @@
       },
       "MuPDF.NativeAssets": {
         "type": "Transitive",
-        "resolved": "1.28.6",
-        "contentHash": "gENUzwJONjidfCj6NwQue6fZX+92TINIQXAsMSguXuc3I2qvXeGOYWfnaltSs4Y/nLAniDd9hxRb3v9gDQLOlg==",
+        "resolved": "1.28.7",
+        "contentHash": "aVn0vpAyq8PRVtd1f5mTjzdhjH0BX2QzZdTxOERYLuiutE4KpN3RfPZt1VceQlr02AkK78+ZHP+jW7tUd5GAYw==",
         "dependencies": {
-          "MuPDF.NativeAssets.Linux.arm": "1.28.6",
-          "MuPDF.NativeAssets.Linux.arm64": "1.28.6",
-          "MuPDF.NativeAssets.Linux.x64": "1.28.6",
-          "MuPDF.NativeAssets.Windows.x64": "1.28.6",
-          "MuPDF.NativeAssets.Windows.x86": "1.28.6"
+          "MuPDF.NativeAssets.Linux.arm": "1.28.7",
+          "MuPDF.NativeAssets.Linux.arm64": "1.28.7",
+          "MuPDF.NativeAssets.Linux.x64": "1.28.7",
+          "MuPDF.NativeAssets.Windows.x64": "1.28.7",
+          "MuPDF.NativeAssets.Windows.x86": "1.28.7"
         }
       },
       "MuPDF.NativeAssets.Linux.arm": {
         "type": "Transitive",
-        "resolved": "1.28.6",
-        "contentHash": "8wOs/b6dztpWS37EcPW76HL+50enpWXFxclwI1+xPXkldGl5GSEoJp4doyJgbPMjmgDm9SBJfevv8QLaA61NEw=="
+        "resolved": "1.28.7",
+        "contentHash": "GUhNMd1uSOqQOdPDrXLovsYtMV263br/ZOFRCBOBX+oSpqALzxNiPUY4P1r9M4ftoVUruMVLNPCbe+nL+C3WmQ=="
       },
       "MuPDF.NativeAssets.Linux.arm64": {
         "type": "Transitive",
-        "resolved": "1.28.6",
-        "contentHash": "3yvA5s89vV1BJL2TPiBHZQHG6TCtMbhl666aFd6YGcg11Urc5AgWsEtUgMphqKRi7qbKw0VtHa4yIV1t3StH9A=="
+        "resolved": "1.28.7",
+        "contentHash": "Tnf2Wxy8QFILHUSOn/z/7hlWDpUPNssIX1k4F1qfCJ9yz555caUKsKVdGuYk5D2Xb4PV+o43FJ/r1adcvVuDaA=="
       },
       "MuPDF.NativeAssets.Windows.x64": {
         "type": "Transitive",
-        "resolved": "1.28.6",
-        "contentHash": "2xYSKppJejbom4iopqlghilY3P1NwF+xHfqkpQdltIu1p5F9+/+Wz9XKeosUB7SC0hGbttTJTzMVhTZMl8brbQ=="
+        "resolved": "1.28.7",
+        "contentHash": "E90B6awG+RitdV5k8zJAPL1gHBsi6hMQwEPhxonRrlBCCNVPmIyICqMrjQHofJWUOM6WYctuQRwqG4c60kgTkQ=="
       },
       "MuPDF.NativeAssets.Windows.x86": {
         "type": "Transitive",
-        "resolved": "1.28.6",
-        "contentHash": "JG00nIFxJwrplBA8Fq3lctjwIIa6jM4mlswqYOYKBKqj60RCntNh395V+V7Fmd8hpCzYBgSTSuQQFGLJhGIdDg=="
+        "resolved": "1.28.7",
+        "contentHash": "xyFasO2Ba6uqa6ujOWz3bvHxyESgypeRNVbV8g8OVH1BcnvCLt42YEYvgm3xwmIAhDn4h/86PhWLQU05o+cUUw=="
       },
       "Newtonsoft.Json": {
         "type": "Transitive",

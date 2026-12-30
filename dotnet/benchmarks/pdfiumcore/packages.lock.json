@@ -4,9 +4,9 @@
     "net10.0": {
       "bblanchon.PDFium.Linux": {
         "type": "Direct",
-        "requested": "[161.0.8206, )",
-        "resolved": "161.0.8206",
-        "contentHash": "xzaR5578Lme+YTsA+QLe17YY9ALkTey7j3UYEuzQWTJJ1+J3VEY+g4TLE5gpCTFVdpI1fV3W/c+kQK6s9AC5rg=="
+        "requested": "[161.0.8218, )",
+        "resolved": "161.0.8218",
+        "contentHash": "IcKpFc7xk10514RSjQilRW+94bqL3naGjPUhNGr6jRj3kTewRlBUu9HalA+sJ0UfR50/HY7KrsNRp+IG0fhDhg=="
       },
       "PDFiumCore": {
         "type": "Direct",
